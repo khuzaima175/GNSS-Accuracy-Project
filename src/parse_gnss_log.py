@@ -152,6 +152,124 @@ def ecef_to_enu(x, y, z, ref_x, ref_y, ref_z, ref_lat, ref_lon):
     return east, north, up
 
 
+def parse_gga_full(line):
+    """
+    Parse a $GPGGA sentence, keeping lat/lon/alt/time/fix info for standalone
+    use (when no #BESTXYZA/ECEF data exists in the file, e.g. the RTK ground
+    truth log which only has GGA sentences).
+    """
+    try:
+        fields = line.strip().split(",")
+        if len(fields) < 10 or fields[6] in ("", "0"):
+            return None  # no fix
+
+        time_str = fields[1]  # HHMMSS.ss
+        raw_lat = fields[2]
+        lat_dir = fields[3]
+        raw_lon = fields[4]
+        lon_dir = fields[5]
+        fix_quality = int(fields[6])
+        num_sats = int(fields[7]) if fields[7] else None
+        hdop = float(fields[8]) if fields[8] else None
+        altitude = float(fields[9]) if fields[9] else None
+
+        lat_deg = int(float(raw_lat) / 100)
+        lat_min = float(raw_lat) - lat_deg * 100
+        lat = lat_deg + lat_min / 60.0
+        if lat_dir == "S":
+            lat = -lat
+
+        lon_deg = int(float(raw_lon) / 100)
+        lon_min = float(raw_lon) - lon_deg * 100
+        lon = lon_deg + lon_min / 60.0
+        if lon_dir == "W":
+            lon = -lon
+
+        return {
+            "time_str": time_str,
+            "lat": lat,
+            "lon": lon,
+            "height": altitude,
+            "fix_quality": fix_quality,
+            "num_sats": num_sats,
+            "hdop": hdop,
+        }
+    except (ValueError, IndexError):
+        return None
+
+
+def find_date_in_file(filepath):
+    """Scan the file for a $GPRMC sentence to recover the ddmmyy date field."""
+    with open(filepath, "r", errors="ignore") as f:
+        for line in f:
+            if line.startswith("$GPRMC"):
+                fields = line.strip().split(",")
+                if len(fields) > 9 and len(fields[9]) == 6:
+                    return fields[9]  # ddmmyy
+    return None
+
+
+def time_str_to_utc(time_str, ddmmyy):
+    """Combine HHMMSS.ss + ddmmyy into a UTC datetime."""
+    hh = int(time_str[0:2])
+    mm = int(time_str[2:4])
+    ss = float(time_str[4:])
+    if ddmmyy:
+        dd = int(ddmmyy[0:2])
+        mo = int(ddmmyy[2:4])
+        yy = 2000 + int(ddmmyy[4:6])
+    else:
+        dd, mo, yy = 1, 1, 1970  # placeholder if no date found
+    base = datetime.datetime(yy, mo, dd, hh, mm, tzinfo=datetime.timezone.utc)
+    return base + datetime.timedelta(seconds=ss)
+
+
+def llh_to_enu_flat(lat, lon, h, ref_lat, ref_lon, ref_h):
+    """
+    Simple flat-earth approximation converting lat/lon/height to local East-
+    North-Up meters. Accurate to within a few cm over distances up to tens of
+    km, which is more than sufficient for this project's baseline lengths.
+    Used when no ECEF data is available (GGA-only files, e.g. ground truth).
+    """
+    import math
+
+    lat_r = math.radians(ref_lat)
+    meters_per_deg_lat = 111132.92 - 559.82 * math.cos(2 * lat_r) + 1.175 * math.cos(4 * lat_r)
+    meters_per_deg_lon = 111412.84 * math.cos(lat_r) - 93.5 * math.cos(3 * lat_r)
+
+    east = (lon - ref_lon) * meters_per_deg_lon
+    north = (lat - ref_lat) * meters_per_deg_lat
+    up = (h - ref_h) if (h is not None and ref_h is not None) else 0.0
+
+    return east, north, up
+
+
+def is_bestxyza_file(filepath):
+    """Quick scan to check whether the file contains any #BESTXYZA records."""
+    with open(filepath, "r", errors="ignore") as f:
+        for i, line in enumerate(f):
+            if line.startswith("#BESTXYZA"):
+                return True
+            if i > 5000:  # don't scan huge files forever
+                break
+    return False
+
+
+def parse_gga_only_file(filepath):
+    """Parse a file that only contains $GPGGA sentences (e.g. RTK ground truth)."""
+    ddmmyy = find_date_in_file(filepath)
+    records = []
+    with open(filepath, "r", errors="ignore") as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("$GPGGA"):
+                gga = parse_gga_full(line)
+                if gga:
+                    gga["timestamp_utc"] = time_str_to_utc(gga["time_str"], ddmmyy)
+                    records.append(gga)
+    return records
+
+
 def parse_log_file(filepath):
     """Parse a mixed GGA/BESTXYZA log file into a list of merged records."""
     records = []
@@ -177,43 +295,71 @@ def parse_log_file(filepath):
 
 
 def main(input_path, output_path):
-    records = parse_log_file(input_path)
-    if not records:
-        print("No valid records found. Check the file format.")
-        return
+    if is_bestxyza_file(input_path):
+        print("Detected #BESTXYZA format (raw receiver log, e.g. SPP/SBAS data).")
+        records = parse_log_file(input_path)
+        if not records:
+            print("No valid records found. Check the file format.")
+            return
 
-    df = pd.DataFrame(records)
+        df = pd.DataFrame(records)
 
-    # Timestamps from GPS week/seconds
-    df["timestamp_utc"] = df.apply(
-        lambda r: gps_time_to_utc(r["gps_week"], r["seconds_of_week"]), axis=1
-    )
+        # Timestamps from GPS week/seconds
+        df["timestamp_utc"] = df.apply(
+            lambda r: gps_time_to_utc(r["gps_week"], r["seconds_of_week"]), axis=1
+        )
 
-    # ECEF -> lat/lon/height (this is the authoritative, high-precision position)
-    llh = df.apply(lambda r: ecef_to_llh(r["ecef_x"], r["ecef_y"], r["ecef_z"]), axis=1)
-    df["lat"] = llh.apply(lambda t: t[0])
-    df["lon"] = llh.apply(lambda t: t[1])
-    df["height"] = llh.apply(lambda t: t[2])
+        # ECEF -> lat/lon/height (this is the authoritative, high-precision position)
+        llh = df.apply(lambda r: ecef_to_llh(r["ecef_x"], r["ecef_y"], r["ecef_z"]), axis=1)
+        df["lat"] = llh.apply(lambda t: t[0])
+        df["lon"] = llh.apply(lambda t: t[1])
+        df["height"] = llh.apply(lambda t: t[2])
 
-    # Local ENU meters, relative to the first point in the file
-    ref_x, ref_y, ref_z = df.iloc[0][["ecef_x", "ecef_y", "ecef_z"]]
-    ref_lat, ref_lon = df.iloc[0][["lat", "lon"]]
-    enu = df.apply(
-        lambda r: ecef_to_enu(
-            r["ecef_x"], r["ecef_y"], r["ecef_z"], ref_x, ref_y, ref_z, ref_lat, ref_lon
-        ),
-        axis=1,
-    )
-    df["east_m"] = enu.apply(lambda t: t[0])
-    df["north_m"] = enu.apply(lambda t: t[1])
-    df["up_m"] = enu.apply(lambda t: t[2])
+        # Local ENU meters, relative to the first point in the file
+        ref_x, ref_y, ref_z = df.iloc[0][["ecef_x", "ecef_y", "ecef_z"]]
+        ref_lat, ref_lon = df.iloc[0][["lat", "lon"]]
+        enu = df.apply(
+            lambda r: ecef_to_enu(
+                r["ecef_x"], r["ecef_y"], r["ecef_z"], ref_x, ref_y, ref_z, ref_lat, ref_lon
+            ),
+            axis=1,
+        )
+        df["east_m"] = enu.apply(lambda t: t[0])
+        df["north_m"] = enu.apply(lambda t: t[1])
+        df["up_m"] = enu.apply(lambda t: t[2])
 
-    cols = [
-        "gps_week", "seconds_of_week", "timestamp_utc", "pos_type",
-        "ecef_x", "ecef_y", "ecef_z", "std_x", "std_y", "std_z",
-        "lat", "lon", "height", "east_m", "north_m", "up_m",
-        "fix_quality", "num_sats", "hdop",
-    ]
+        cols = [
+            "gps_week", "seconds_of_week", "timestamp_utc", "pos_type",
+            "ecef_x", "ecef_y", "ecef_z", "std_x", "std_y", "std_z",
+            "lat", "lon", "height", "east_m", "north_m", "up_m",
+            "fix_quality", "num_sats", "hdop",
+        ]
+
+    else:
+        print("Detected GGA-only format (e.g. RTK ground-truth log).")
+        records = parse_gga_only_file(input_path)
+        if not records:
+            print("No valid records found. Check the file format.")
+            return
+
+        df = pd.DataFrame(records)
+
+        # Local ENU meters, relative to the first point in the file (flat-earth approx)
+        ref_lat, ref_lon, ref_h = df.iloc[0][["lat", "lon", "height"]]
+        enu = df.apply(
+            lambda r: llh_to_enu_flat(r["lat"], r["lon"], r["height"], ref_lat, ref_lon, ref_h),
+            axis=1,
+        )
+        df["east_m"] = enu.apply(lambda t: t[0])
+        df["north_m"] = enu.apply(lambda t: t[1])
+        df["up_m"] = enu.apply(lambda t: t[2])
+
+        cols = [
+            "timestamp_utc", "lat", "lon", "height",
+            "east_m", "north_m", "up_m",
+            "fix_quality", "num_sats", "hdop",
+        ]
+
     cols = [c for c in cols if c in df.columns]
     df = df[cols]
 
