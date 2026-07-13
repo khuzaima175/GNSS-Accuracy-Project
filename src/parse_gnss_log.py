@@ -21,6 +21,7 @@ Output CSV columns:
 import sys
 import re
 import datetime
+from pathlib import Path
 import pandas as pd
 from pyproj import Transformer
 
@@ -199,14 +200,51 @@ def parse_gga_full(line):
 
 
 def find_date_in_file(filepath):
-    """Scan the file for a $GPRMC sentence to recover the ddmmyy date field."""
+    """
+    Recover a ddmmyy date string for use in timestamp construction.
+
+    Strategy (in order):
+      1. Scan for a $GPRMC sentence — the authoritative source.
+      2. Try to extract an 8-digit numeric date from the filename,
+         e.g. '21082024_1030hrs1st' -> '210824'  (ddmmyy).
+      3. Try to parse a "DD Mon YYYY" date from the filename,
+         e.g. '21 Aug 2024_Propak NRTK1st.gps' -> '210824'  (ddmmyy).
+         This handles NRTK .gps files that contain no $GPRMC line.
+    """
+    import re
+    MONTHS = {
+        "jan": "01", "feb": "02", "mar": "03", "apr": "04",
+        "may": "05", "jun": "06", "jul": "07", "aug": "08",
+        "sep": "09", "oct": "10", "nov": "11", "dec": "12",
+    }
+
+    # 1. Try $GPRMC
     with open(filepath, "r", errors="ignore") as f:
         for line in f:
             if line.startswith("$GPRMC"):
                 fields = line.strip().split(",")
                 if len(fields) > 9 and len(fields[9]) == 6:
                     return fields[9]  # ddmmyy
+
+    stem = Path(filepath).stem
+
+    # 2. Numeric ddmmyyyy in filename (e.g. 21082024)
+    m = re.search(r'(\d{2})(\d{2})(\d{4})', stem)
+    if m:
+        dd, mm, yyyy = m.group(1), m.group(2), m.group(3)
+        return f"{dd}{mm}{yyyy[2:]}"  # -> ddmmyy
+
+    # 3. "DD Mon YYYY" in filename (e.g. "21 Aug 2024")
+    m = re.search(r'(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})', stem)
+    if m:
+        dd = m.group(1).zfill(2)
+        mm = MONTHS.get(m.group(2).lower())
+        yy = m.group(3)[2:]
+        if mm:
+            return f"{dd}{mm}{yy}"  # -> ddmmyy
+
     return None
+
 
 
 def time_str_to_utc(time_str, ddmmyy):
@@ -258,6 +296,8 @@ def is_bestxyza_file(filepath):
 def parse_gga_only_file(filepath):
     """Parse a file that only contains $GPGGA sentences (e.g. RTK ground truth)."""
     ddmmyy = find_date_in_file(filepath)
+    if ddmmyy is None:
+        print(f"  [WARN] No date found in file or filename for {Path(filepath).name} — timestamps will be 1970-01-01")
     records = []
     with open(filepath, "r", errors="ignore") as f:
         for line in f:
