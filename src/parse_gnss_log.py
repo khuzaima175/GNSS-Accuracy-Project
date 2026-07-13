@@ -294,13 +294,22 @@ def parse_log_file(filepath):
     return records
 
 
-def main(input_path, output_path):
+def parse_file(input_path):
+    """
+    Public API for batch_parse.py and other callers.
+
+    Parses a single GNSS log file (auto-detects format) and returns a clean
+    DataFrame plus a short format label string.
+
+    Returns:
+        (df, fmt)  where fmt is "BESTXYZA" or "GGA-only"
+        (None, fmt) if no records were found
+    """
     if is_bestxyza_file(input_path):
-        print("Detected #BESTXYZA format (raw receiver log, e.g. SPP/SBAS data).")
+        fmt = "BESTXYZA"
         records = parse_log_file(input_path)
         if not records:
-            print("No valid records found. Check the file format.")
-            return
+            return None, fmt
 
         df = pd.DataFrame(records)
 
@@ -309,7 +318,7 @@ def main(input_path, output_path):
             lambda r: gps_time_to_utc(r["gps_week"], r["seconds_of_week"]), axis=1
         )
 
-        # ECEF -> lat/lon/height (this is the authoritative, high-precision position)
+        # ECEF -> lat/lon/height (authoritative, high-precision position)
         llh = df.apply(lambda r: ecef_to_llh(r["ecef_x"], r["ecef_y"], r["ecef_z"]), axis=1)
         df["lat"] = llh.apply(lambda t: t[0])
         df["lon"] = llh.apply(lambda t: t[1])
@@ -336,11 +345,10 @@ def main(input_path, output_path):
         ]
 
     else:
-        print("Detected GGA-only format (e.g. RTK ground-truth log).")
+        fmt = "GGA-only"
         records = parse_gga_only_file(input_path)
         if not records:
-            print("No valid records found. Check the file format.")
-            return
+            return None, fmt
 
         df = pd.DataFrame(records)
 
@@ -361,8 +369,16 @@ def main(input_path, output_path):
         ]
 
     cols = [c for c in cols if c in df.columns]
-    df = df[cols]
+    return df[cols], fmt
 
+
+def main(input_path, output_path):
+    """CLI entry point: parse one file and write to a CSV."""
+    df, fmt = parse_file(input_path)
+    if df is None or len(df) == 0:
+        print(f"No valid records found ({fmt}). Check the file format.")
+        return
+    print(f"Detected {fmt} format.")
     df.to_csv(output_path, index=False)
     print(f"Parsed {len(df)} records -> {output_path}")
     print(df.head())
