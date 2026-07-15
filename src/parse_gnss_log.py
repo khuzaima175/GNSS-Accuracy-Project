@@ -353,6 +353,15 @@ def parse_file(input_path):
 
         df = pd.DataFrame(records)
 
+        # Filter out invalid solutions
+        if "pos_type" in df.columns:
+            df = df[df["pos_type"] != "NONE"]
+        if "ecef_x" in df.columns:
+            df = df[(df["ecef_x"] != 0.0) & (df["ecef_y"] != 0.0) & (df["ecef_z"] != 0.0)]
+
+        if len(df) == 0:
+            return None, fmt
+
         # Timestamps from GPS week/seconds
         df["timestamp_utc"] = df.apply(
             lambda r: gps_time_to_utc(r["gps_week"], r["seconds_of_week"]), axis=1

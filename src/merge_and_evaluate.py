@@ -30,9 +30,16 @@ def horizontal_distance_m(lat1, lon1, lat2, lon2):
     return dist
 
 
-def merge_and_evaluate(raw_csv, truth_csv, output_csv, tolerance_seconds=1.0):
+def merge_and_evaluate(raw_csv, truth_csv, output_csv, tolerance_seconds=1.0, require_rtk_fixed=True):
     raw = pd.read_csv(raw_csv, parse_dates=["timestamp_utc"])
     truth = pd.read_csv(truth_csv, parse_dates=["timestamp_utc"])
+
+    if require_rtk_fixed and "fix_quality" in truth.columns:
+        before_filter = len(truth)
+        truth = truth[truth["fix_quality"] == 4]
+        dropped = before_filter - len(truth)
+        if dropped:
+            print(f"Ground-truth: dropped {dropped} non-RTK-fixed rows (fix_quality != 4).")
 
     raw = raw.sort_values("timestamp_utc").rename(columns={"lat": "raw_lat", "lon": "raw_lon"})
     truth = truth.sort_values("timestamp_utc").rename(columns={"lat": "truth_lat", "lon": "truth_lon"})
