@@ -110,26 +110,38 @@ def plot_grouped_bars(stats, out_dir: Path, log_scale=False):
     x_centers = np.arange(n_rounds) * (group_w + 0.3)
 
     for si, src in enumerate(SOURCES):
-        xpos  = []
-        means = []
-        p95s  = []
         for ri, r in enumerate(ROUNDS):
             if (r, src) not in stats.index:
                 continue
             row = stats.loc[(r, src)]
-            xpos.append(x_centers[ri] + si * width - (n_sources - 1) * width / 2)
-            means.append(row["mean"])
-            p95s.append(row["p95"])
+            x = x_centers[ri] + si * width - (n_sources - 1) * width / 2
+            h = row["mean"]
+            p = row["p95"]
 
-        bars = ax.bar(
-            xpos, means, width=width,
-            color=COLOURS[src], label=LABELS[src],
-            edgecolor="white", linewidth=0.5, zorder=3,
-        )
-        # 95th-percentile tick on top of bar
-        for x, p in zip(xpos, p95s):
+            # Draw bar
+            ax.bar(
+                x, h, width=width,
+                color=COLOURS[src], label=LABELS[src] if ri == 0 else "",
+                edgecolor="white", linewidth=0.5, zorder=3,
+            )
+            # 95th-percentile tick on top of bar
             ax.plot([x - width * 0.35, x + width * 0.35], [p, p],
                     color="black", linewidth=1.2, zorder=4)
+
+            # Label on top of bar
+            val_str = f"{h:.2f}"
+            is_r3_b2b = (r == 3 and src == "b2b")
+            if is_r3_b2b:
+                val_str += "*"
+
+            # Offset multiplier for text height
+            y_pos = h * (1.08 if log_scale else 1.01)
+            ax.text(
+                x, y_pos, val_str,
+                ha="center", va="bottom", fontsize=8,
+                color="red" if is_r3_b2b else "#333333",
+                fontweight="bold" if is_r3_b2b else "normal"
+            )
 
     ax.set_xticks(x_centers)
     ax.set_xticklabels([f"Round {r}" for r in ROUNDS])
@@ -143,20 +155,9 @@ def plot_grouped_bars(stats, out_dir: Path, log_scale=False):
     ax.set_title(title, fontsize=12, fontweight="bold", pad=12)
     ax.legend(loc="upper right", framealpha=0.9)
 
-    # annotate bar values
-    for patch in ax.patches:
-        h = patch.get_height()
-        if h > 0:
-            ax.text(
-                patch.get_x() + patch.get_width() / 2,
-                h * (1.08 if log_scale else 1.01),
-                f"{h:.2f}",
-                ha="center", va="bottom", fontsize=7.5,
-                color="#333333",
-            )
-
-    # small note about horizontal tick = 95th percentile
-    ax.text(0.98, 0.02, "— top tick = 95th percentile",
+    # Note at the bottom
+    note_text = "— top tick = 95th percentile\n* R3 B2B captured during PPP convergence phase (short run duration)"
+    ax.text(0.98, 0.02, note_text,
             transform=ax.transAxes, ha="right", va="bottom",
             fontsize=8, color="#555555", style="italic")
 
