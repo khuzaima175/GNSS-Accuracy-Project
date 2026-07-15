@@ -191,61 +191,95 @@ def plot_grouped_bars(stats, out_dir: Path, log_scale=False):
 
 # ── Plot 3: box plots ─────────────────────────────────────────────────────────
 def plot_boxplots(series, out_dir: Path):
-    fig, axes = plt.subplots(1, 3, figsize=(14, 6), sharey=False)
-    fig.subplots_adjust(bottom=0.22, top=0.88, wspace=0.35)
+    fig, axes = plt.subplots(1, 3, figsize=(15, 6.5), sharey=False)
+    fig.subplots_adjust(bottom=0.20, top=0.88, wspace=0.38)
 
-    short_labels = {"SPP (Basic)": "SPP", "B2B (PPP-B2b)": "B2B", "L5 (Dual-freq)": "L5"}
+    short_labels = {
+        "SPP (Basic)":    "SPP",
+        "B2B (PPP-B2b)":  "B2B",
+        "L5 (Dual-freq)": "L5",
+    }
 
     for ri, r in enumerate(ROUNDS):
         ax = axes[ri]
-        data   = []
-        labels = []
-        cols   = []
+        data, labels, cols = [], [], []
         for src in SOURCES:
             key = (r, src)
-            if key not in series:
-                continue
-            data.append(series[key].values)
-            labels.append(LABELS[src])
-            cols.append(COLOURS[src])
+            if key in series:
+                data.append(series[key].values)
+                labels.append(LABELS[src])
+                cols.append(COLOURS[src])
 
+        # ── draw box plot ─────────────────────────────────────────────────────
         bp = ax.boxplot(
             data,
             patch_artist=True,
             notch=False,
-            widths=0.5,
-            medianprops=dict(color="white", linewidth=2.5),
-            whiskerprops=dict(linewidth=1.3, linestyle="--"),
-            capprops=dict(linewidth=1.3),
-            flierprops=dict(marker="o", markersize=3.5, alpha=0.45, linestyle="none"),
+            widths=0.48,
+            medianprops=dict(color="white", linewidth=2.5, zorder=5),
+            whiskerprops=dict(linewidth=1.4, linestyle="--", color="#555555"),
+            capprops=dict(linewidth=2.0, color="#333333"),
+            flierprops=dict(marker="o", markersize=3.5, alpha=0.40,
+                            linestyle="none"),
+            zorder=3,
         )
         for patch, col in zip(bp["boxes"], cols):
             patch.set_facecolor(col)
-            patch.set_alpha(0.80)
+            patch.set_alpha(0.78)
         for flier, col in zip(bp["fliers"], cols):
             flier.set_markerfacecolor(col)
             flier.set_markeredgecolor(col)
 
-        # ── median value annotations ─────────────────────────────────────────
+        # ── log y-scale: SPP (~10 m) and B2B/L5 (~0.5 m) co-visible ─────────
+        all_vals = np.concatenate([d[d > 0] for d in data])
+        ymin_data = float(np.min(all_vals)) * 0.6   # 40% below smallest point
+        ax.set_yscale("log")
+        ax.set_ylim(bottom=ymin_data)
+        ax.yaxis.set_major_formatter(ticker.FuncFormatter(
+            lambda v, _: f"{v:g}" if v >= 0.01 else ""
+        ))
+        ax.yaxis.set_minor_formatter(ticker.NullFormatter())
+        ax.tick_params(axis="y", which="minor", length=0)
+
+        # ── median badge: above upper whisker cap, coloured border ────────────
+        # bp["caps"] stores (lower_cap, upper_cap) pairs → every odd index
         for i, d in enumerate(data):
-            med = np.median(d)
-            ax.text(i + 1, med, f" {med:.2f}m",
-                    va="center", ha="left", fontsize=7.5,
-                    color="#333333", fontweight="bold")
+            med       = float(np.median(d))
+            upper_cap = float(bp["caps"][2 * i + 1].get_ydata()[0])
+            y_text    = upper_cap * 1.30          # 30 % above cap in log space
+            ax.text(
+                i + 1, y_text,
+                f"med: {med:.2f} m",
+                ha="center", va="bottom",
+                fontsize=8.5, fontweight="bold",
+                color=cols[i], zorder=6,
+                bbox=dict(boxstyle="round,pad=0.3",
+                          facecolor="white",
+                          edgecolor=cols[i],
+                          linewidth=0.9,
+                          alpha=0.92),
+            )
 
+        # ── give enough headroom so the topmost badge isn't clipped ──────────
+        ylo, yhi = ax.get_ylim()
+        ax.set_ylim(ylo, yhi * 2.8)
+
+        # ── x-axis: short, colour-coded labels ───────────────────────────────
         ax.set_title(f"Round {r}", fontweight="bold", fontsize=12, pad=8)
-        # Use short labels on x-axis to avoid overlap
-        ax.set_xticks([1, 2, 3])
-        ax.set_xticklabels([short_labels.get(l, l) for l in labels],
-                           fontsize=10)
-        ax.set_ylabel("Horizontal error (m)" if ri == 0 else "", fontsize=10)
-        ax.yaxis.set_major_locator(ticker.MaxNLocator(6))
-        ax.set_xlim(0.4, len(data) + 0.6)
-
-        # ── colour legend as coloured x-tick labels ───────────────────────────
+        ax.set_xticks(range(1, len(data) + 1))
+        ax.set_xticklabels(
+            [short_labels.get(lbl, lbl) for lbl in labels],
+            fontsize=11,
+        )
         for tick, col in zip(ax.get_xticklabels(), cols):
             tick.set_color(col)
             tick.set_fontweight("bold")
+
+        ax.set_ylabel(
+            "Horizontal error (m) — log scale" if ri == 0 else "",
+            fontsize=10,
+        )
+        ax.set_xlim(0.4, len(data) + 0.6)
 
     fig.suptitle(
         "Full Error Distribution by Round & Configuration",
