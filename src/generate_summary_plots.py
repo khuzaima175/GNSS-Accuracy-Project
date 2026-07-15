@@ -99,79 +99,102 @@ def load_all(processed_root: Path):
 
 # ── Plot 1 & 2: grouped bar charts ───────────────────────────────────────────
 def plot_grouped_bars(stats, out_dir: Path, log_scale=False):
-    fig, ax = plt.subplots(figsize=(9, 5))
+    # Wider figure + extra bottom margin for footnote
+    fig, ax = plt.subplots(figsize=(11, 5.8))
+    fig.subplots_adjust(bottom=0.15, top=0.91)
 
-    n_rounds  = len(ROUNDS)
     n_sources = len(SOURCES)
-    width     = 0.22
-    gap       = 0.08
-    group_w   = n_sources * width + gap
+    width     = 0.22          # bar width
+    group_gap = 0.55          # gap between round-groups
+    group_w   = n_sources * width
 
-    x_centers = np.arange(n_rounds) * (group_w + 0.3)
+    x_centers = np.arange(len(ROUNDS)) * (group_w + group_gap)
 
+    # ── draw bars ────────────────────────────────────────────────────────────
     for si, src in enumerate(SOURCES):
         for ri, r in enumerate(ROUNDS):
             if (r, src) not in stats.index:
                 continue
             row = stats.loc[(r, src)]
-            x = x_centers[ri] + si * width - (n_sources - 1) * width / 2
-            h = row["mean"]
-            p = row["p95"]
+            x   = x_centers[ri] + si * width - (n_sources - 1) * width / 2
+            h   = row["mean"]
 
-            # Draw bar
             ax.bar(
-                x, h, width=width,
-                color=COLOURS[src], label=LABELS[src] if ri == 0 else "",
-                edgecolor="white", linewidth=0.5, zorder=3,
+                x, h, width=width * 0.88,
+                color=COLOURS[src],
+                label=LABELS[src] if ri == 0 else "",
+                edgecolor="white", linewidth=0.6, zorder=3,
             )
-            # 95th-percentile tick on top of bar
-            ax.plot([x - width * 0.35, x + width * 0.35], [p, p],
-                    color="black", linewidth=1.2, zorder=4)
 
-            # Label on top of bar
-            val_str = f"{h:.2f}"
+            # ── value label above bar ────────────────────────────────────────
             is_r3_b2b = (r == 3 and src == "b2b")
-            if is_r3_b2b:
-                val_str += "*"
+            val_str   = f"{h:.2f}" + ("*" if is_r3_b2b else "")
 
-            # Offset multiplier for text height
-            y_pos = h * (1.08 if log_scale else 1.01)
+            if log_scale:
+                # place label a fixed 15 % above the bar top on log scale
+                y_label = h * 1.18
+            else:
+                # linear: 2 % of the current y-range above the bar
+                y_label = h + ax.get_ylim()[1] * 0.018 if ax.get_ylim()[1] > 0 else h * 1.04
+                y_label = h * 1.03           # simpler: 3 % above
+
             ax.text(
-                x, y_pos, val_str,
-                ha="center", va="bottom", fontsize=8,
-                color="red" if is_r3_b2b else "#333333",
-                fontweight="bold" if is_r3_b2b else "normal"
+                x, y_label, val_str,
+                ha="center", va="bottom",
+                fontsize=8.5,
+                color="#c0392b" if is_r3_b2b else "#222222",
+                fontweight="bold" if is_r3_b2b else "normal",
+                zorder=5,
             )
 
+    # ── axes cosmetics ───────────────────────────────────────────────────────
     ax.set_xticks(x_centers)
-    ax.set_xticklabels([f"Round {r}" for r in ROUNDS])
-    ax.set_ylabel("Horizontal position error (m)")
-    ax.set_xlabel("")
+    ax.set_xticklabels([f"Round {r}" for r in ROUNDS], fontsize=11)
+    ax.set_ylabel("Horizontal position error (m)", fontsize=10)
+
     title = "Mean Horizontal Position Error by Round & Configuration"
     if log_scale:
         ax.set_yscale("log")
         ax.yaxis.set_major_formatter(ticker.ScalarFormatter())
+        # bump y-limit up so labels clear the top
+        ymin, ymax = ax.get_ylim()
+        ax.set_ylim(ymin, ymax * 2.2)
         title += "  [log scale]"
-    ax.set_title(title, fontsize=12, fontweight="bold", pad=12)
-    ax.legend(loc="upper right", framealpha=0.9)
+    else:
+        # add 20 % headroom above tallest bar so labels don't clip
+        ax.set_ylim(0, ax.get_ylim()[1] * 1.20)
 
-    # Note at the bottom
-    note_text = "— top tick = 95th percentile\n* R3 B2B captured during PPP convergence phase (short run duration)"
-    ax.text(0.98, 0.02, note_text,
-            transform=ax.transAxes, ha="right", va="bottom",
-            fontsize=8, color="#555555", style="italic")
+    ax.set_title(title, fontsize=12, fontweight="bold", pad=10)
 
-    fig.tight_layout()
+    # ── legend: inside axes, upper-right (always empty space above bars) ──────
+    ax.legend(
+        loc="upper right",
+        framealpha=0.95,
+        fontsize=10,
+        edgecolor="#cccccc",
+    )
+
+    # ── footnote: placed in figure margin BELOW axes ─────────────────────────
+    fig.text(
+        0.5, 0.04,
+        "* R3 B2B captured during PPP convergence phase (short session — filter not yet converged)",
+        ha="center", va="bottom",
+        fontsize=8.5, color="#555555", style="italic",
+    )
+
     suffix = "_log_scale" if log_scale else "_by_round_source"
     fname  = f"mean_error{suffix}.png"
-    fig.savefig(out_dir / fname, bbox_inches="tight")
+    fig.savefig(out_dir / fname, bbox_inches="tight", dpi=150)
     plt.close(fig)
     print(f"  Saved {fname}")
 
 
 # ── Plot 3: box plots ─────────────────────────────────────────────────────────
 def plot_boxplots(series, out_dir: Path):
-    fig, axes = plt.subplots(1, 3, figsize=(13, 5), sharey=False)
+    fig, axes = plt.subplots(1, 3, figsize=(14, 6), sharey=False)
+    fig.subplots_adjust(bottom=0.22, top=0.88, wspace=0.35)
+
+    short_labels = {"SPP (Basic)": "SPP", "B2B (PPP-B2b)": "B2B", "L5 (Dual-freq)": "L5"}
 
     for ri, r in enumerate(ROUNDS):
         ax = axes[ri]
@@ -190,30 +213,60 @@ def plot_boxplots(series, out_dir: Path):
             data,
             patch_artist=True,
             notch=False,
-            widths=0.45,
-            medianprops=dict(color="white", linewidth=2),
-            whiskerprops=dict(linewidth=1.2),
-            capprops=dict(linewidth=1.2),
-            flierprops=dict(marker="o", markersize=3, alpha=0.4),
+            widths=0.5,
+            medianprops=dict(color="white", linewidth=2.5),
+            whiskerprops=dict(linewidth=1.3, linestyle="--"),
+            capprops=dict(linewidth=1.3),
+            flierprops=dict(marker="o", markersize=3.5, alpha=0.45, linestyle="none"),
         )
         for patch, col in zip(bp["boxes"], cols):
             patch.set_facecolor(col)
-            patch.set_alpha(0.82)
+            patch.set_alpha(0.80)
         for flier, col in zip(bp["fliers"], cols):
             flier.set_markerfacecolor(col)
+            flier.set_markeredgecolor(col)
 
-        ax.set_title(f"Round {r}", fontweight="bold")
-        ax.set_xticklabels(labels, rotation=12, ha="right", fontsize=9)
-        ax.set_ylabel("Horizontal error (m)" if ri == 0 else "")
+        # ── median value annotations ─────────────────────────────────────────
+        for i, d in enumerate(data):
+            med = np.median(d)
+            ax.text(i + 1, med, f" {med:.2f}m",
+                    va="center", ha="left", fontsize=7.5,
+                    color="#333333", fontweight="bold")
+
+        ax.set_title(f"Round {r}", fontweight="bold", fontsize=12, pad=8)
+        # Use short labels on x-axis to avoid overlap
+        ax.set_xticks([1, 2, 3])
+        ax.set_xticklabels([short_labels.get(l, l) for l in labels],
+                           fontsize=10)
+        ax.set_ylabel("Horizontal error (m)" if ri == 0 else "", fontsize=10)
         ax.yaxis.set_major_locator(ticker.MaxNLocator(6))
+        ax.set_xlim(0.4, len(data) + 0.6)
+
+        # ── colour legend as coloured x-tick labels ───────────────────────────
+        for tick, col in zip(ax.get_xticklabels(), cols):
+            tick.set_color(col)
+            tick.set_fontweight("bold")
 
     fig.suptitle(
         "Full Error Distribution by Round & Configuration",
-        fontsize=12, fontweight="bold", y=1.01,
+        fontsize=13, fontweight="bold",
     )
-    fig.tight_layout()
+
+    # Shared colour legend at figure bottom
+    from matplotlib.patches import Patch
+    legend_elements = [Patch(facecolor=COLOURS[s], label=LABELS[s]) for s in SOURCES]
+    fig.legend(
+        handles=legend_elements,
+        loc="lower center",
+        ncol=3,
+        bbox_to_anchor=(0.5, 0.01),
+        framealpha=0.95,
+        fontsize=10,
+        edgecolor="#cccccc",
+    )
+
     fname = "error_distribution_boxplot.png"
-    fig.savefig(out_dir / fname, bbox_inches="tight")
+    fig.savefig(out_dir / fname, bbox_inches="tight", dpi=150)
     plt.close(fig)
     print(f"  Saved {fname}")
 
