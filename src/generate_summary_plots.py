@@ -2,11 +2,14 @@
 generate_summary_plots.py
 
 Reads all round*_source_error.csv files from data/processed/RoundN .../
-and produces four outputs in results/:
-  1. mean_error_by_round_source.png   -- grouped bar chart (linear scale)
-  2. mean_error_log_scale.png         -- same but log-scale y-axis
-  3. error_distribution_boxplot.png   -- box plots of full error distributions
-  4. summary_table.csv                -- numeric summary table
+and produces outputs in results/ for both Horizontal and Vertical errors:
+  1. mean_horizontal_error_by_round_source.png   -- grouped bar chart (linear scale)
+  2. mean_horizontal_error_log_scale.png         -- same but log-scale y-axis
+  3. horizontal_error_distribution_boxplot.png   -- box plots of full error distributions
+  4. mean_vertical_error_by_round_source.png     -- grouped bar chart (linear scale)
+  5. mean_vertical_error_log_scale.png           -- same but log-scale y-axis
+  6. vertical_error_distribution_boxplot.png     -- box plots of full error distributions
+  7. summary_table.csv                           -- numeric summary table (both H & V and 3D)
 
 Usage:
     python src/generate_summary_plots.py data/processed results
@@ -64,11 +67,13 @@ def find_error_file(processed_root: Path, round_n: int, source: str):
 def load_all(processed_root: Path):
     """
     Returns:
-        stats  – DataFrame indexed by (round, source) with error statistics
-        series – dict {(round, source): Series of horizontal_error_m values}
+        stats    – DataFrame indexed by (round, source) with error statistics
+        series_h – dict {(round, source): Series of horizontal_error_m values}
+        series_v – dict {(round, source): Series of vertical_error_abs_m values}
     """
     rows   = []
-    series = {}
+    series_h = {}
+    series_v = {}
     for r in ROUNDS:
         for s in SOURCES:
             fp = find_error_file(processed_root, r, s)
@@ -76,29 +81,74 @@ def load_all(processed_root: Path):
                 print(f"  [WARN] Not found: round{r}_{s}_error.csv — skipped")
                 continue
             df  = pd.read_csv(fp)
-            col = "horizontal_error_m"
-            if col not in df.columns:
-                print(f"  [WARN] {fp.name}: missing column '{col}' — skipped")
+            
+            # Horizontal error
+            col_h = "horizontal_error_m"
+            if col_h not in df.columns:
+                print(f"  [WARN] {fp.name}: missing column '{col_h}' — skipped")
                 continue
-            err = df[col].dropna()
-            series[(r, s)] = err
-            rows.append({
+            err_h = df[col_h].dropna()
+            series_h[(r, s)] = err_h
+
+            # Vertical error (absolute)
+            col_v = "vertical_error_abs_m"
+            err_v = df[col_v].dropna() if col_v in df.columns else pd.Series(dtype=float)
+            if not err_v.empty:
+                series_v[(r, s)] = err_v
+
+            # 3D error
+            col_3d = "error_3d_m"
+            err_3d = df[col_3d].dropna() if col_3d in df.columns else pd.Series(dtype=float)
+
+            stats_row = {
                 "round":  r,
                 "source": s,
-                "n":      len(err),
-                "mean":   err.mean(),
-                "median": err.median(),
-                "std":    err.std(),
-                "min":    err.min(),
-                "max":    err.max(),
-                "p95":    err.quantile(0.95),
-            })
+                "n":      len(err_h),
+                # Horizontal stats
+                "h_mean":   err_h.mean(),
+                "h_median": err_h.median(),
+                "h_std":    err_h.std(),
+                "h_min":    err_h.min(),
+                "h_max":    err_h.max(),
+                "h_p95":    err_h.quantile(0.95),
+            }
+
+            # Vertical stats (if present)
+            if not err_v.empty:
+                stats_row.update({
+                    "v_mean":   err_v.mean(),
+                    "v_median": err_v.median(),
+                    "v_std":    err_v.std(),
+                    "v_min":    err_v.min(),
+                    "v_max":    err_v.max(),
+                    "v_p95":    err_v.quantile(0.95),
+                })
+            else:
+                stats_row.update({
+                    "v_mean":   np.nan, "v_median": np.nan, "v_std": np.nan,
+                    "v_min":    np.nan, "v_max":    np.nan, "v_p95": np.nan,
+                })
+
+            # 3D stats (if present)
+            if not err_3d.empty:
+                stats_row.update({
+                    "d3_mean":   err_3d.mean(),
+                    "d3_median": err_3d.median(),
+                })
+            else:
+                stats_row.update({
+                    "d3_mean":   np.nan,
+                    "d3_median": np.nan,
+                })
+
+            rows.append(stats_row)
+
     stats = pd.DataFrame(rows).set_index(["round", "source"])
-    return stats, series
+    return stats, series_h, series_v
 
 
-# ── Plot 1 & 2: grouped bar charts ───────────────────────────────────────────
-def plot_grouped_bars(stats, out_dir: Path, log_scale=False):
+# ── Plot 1, 2, 4, 5: grouped bar charts ──────────────────────────────────────
+def plot_grouped_bars(stats, out_dir: Path, err_type="horizontal", log_scale=False, stat="mean"):
     # Wider figure + extra bottom margin for footnote
     fig, ax = plt.subplots(figsize=(11, 5.8))
     fig.subplots_adjust(bottom=0.15, top=0.91)
@@ -117,7 +167,11 @@ def plot_grouped_bars(stats, out_dir: Path, log_scale=False):
                 continue
             row = stats.loc[(r, src)]
             x   = x_centers[ri] + si * width - (n_sources - 1) * width / 2
-            h   = row["mean"]
+            
+            col_key = f"{'h' if err_type == 'horizontal' else 'v'}_{stat}"
+            h = row[col_key]
+            if pd.isna(h):
+                continue
 
             ax.bar(
                 x, h, width=width * 0.88,
@@ -127,16 +181,16 @@ def plot_grouped_bars(stats, out_dir: Path, log_scale=False):
             )
 
             # ── value label above bar ────────────────────────────────────────
-            is_r3_b2b = (r == 3 and src == "b2b")
+            # For median charts, no asterisk needed since median is robust to spikes
+            is_r3_b2b = (r == 3 and src == "b2b" and stat == "mean")
             val_str   = f"{h:.2f}" + ("*" if is_r3_b2b else "")
 
             if log_scale:
                 # place label a fixed 15 % above the bar top on log scale
                 y_label = h * 1.18
             else:
-                # linear: 2 % of the current y-range above the bar
-                y_label = h + ax.get_ylim()[1] * 0.018 if ax.get_ylim()[1] > 0 else h * 1.04
-                y_label = h * 1.03           # simpler: 3 % above
+                # linear: 3 % above
+                y_label = h * 1.03
 
             ax.text(
                 x, y_label, val_str,
@@ -150,9 +204,16 @@ def plot_grouped_bars(stats, out_dir: Path, log_scale=False):
     # ── axes cosmetics ───────────────────────────────────────────────────────
     ax.set_xticks(x_centers)
     ax.set_xticklabels([f"Round {r}" for r in ROUNDS], fontsize=11)
-    ax.set_ylabel("Horizontal position error (m)", fontsize=10)
+    
+    stat_label = "Median" if stat == "median" else "Mean"
 
-    title = "Mean Horizontal Position Error by Round & Configuration"
+    if err_type == "horizontal":
+        ax.set_ylabel(f"Horizontal position error (m)", fontsize=10)
+        title = f"{stat_label} Horizontal Position Error by Round & Configuration"
+    else:
+        ax.set_ylabel(f"Vertical position error (m)", fontsize=10)
+        title = f"{stat_label} Vertical Position Error by Round & Configuration"
+
     if log_scale:
         ax.set_yscale("log")
         ax.yaxis.set_major_formatter(ticker.ScalarFormatter())
@@ -174,23 +235,34 @@ def plot_grouped_bars(stats, out_dir: Path, log_scale=False):
         edgecolor="#cccccc",
     )
 
-    # ── footnote: placed in figure margin BELOW axes ─────────────────────────
+    # ── footnote ──────────────────────────────────────────────────────────────
+    if stat == "mean":
+        footnote = "* R3 B2B captured during PPP convergence phase (short session — filter not yet converged)"
+    else:
+        footnote = "Median shown: robust to transient filter spikes (e.g. R3 B2B convergence glitches)"
     fig.text(
-        0.5, 0.04,
-        "* R3 B2B captured during PPP convergence phase (short session — filter not yet converged)",
+        0.5, 0.04, footnote,
         ha="center", va="bottom",
         fontsize=8.5, color="#555555", style="italic",
     )
 
+    prefix = f"{stat}_{'horizontal' if err_type == 'horizontal' else 'vertical'}_error"
     suffix = "_log_scale" if log_scale else "_by_round_source"
-    fname  = f"mean_error{suffix}.png"
+
+    # Save with specific name
+    fname = f"{prefix}{suffix}.png"
     fig.savefig(out_dir / fname, bbox_inches="tight", dpi=150)
+
+    # Legacy aliases for mean horizontal (don't break old references)
+    if err_type == "horizontal" and stat == "mean":
+        fig.savefig(out_dir / f"mean_error{suffix}.png", bbox_inches="tight", dpi=150)
+
     plt.close(fig)
     print(f"  Saved {fname}")
 
 
-# ── Plot 3: box plots ─────────────────────────────────────────────────────────
-def plot_boxplots(series, out_dir: Path):
+# ── Plot 3 & 6: box plots ────────────────────────────────────────────────────
+def plot_boxplots(series, out_dir: Path, err_type="horizontal"):
     fig, axes = plt.subplots(1, 3, figsize=(15, 6.5), sharey=False)
     fig.subplots_adjust(bottom=0.20, top=0.88, wspace=0.38)
 
@@ -206,9 +278,15 @@ def plot_boxplots(series, out_dir: Path):
         for src in SOURCES:
             key = (r, src)
             if key in series:
-                data.append(series[key].values)
-                labels.append(LABELS[src])
-                cols.append(COLOURS[src])
+                # filter out NaNs or empty
+                vals = series[key].dropna().values
+                if len(vals) > 0:
+                    data.append(vals)
+                    labels.append(LABELS[src])
+                    cols.append(COLOURS[src])
+
+        if not data:
+            continue
 
         # ── draw box plot ─────────────────────────────────────────────────────
         bp = ax.boxplot(
@@ -230,19 +308,19 @@ def plot_boxplots(series, out_dir: Path):
             flier.set_markerfacecolor(col)
             flier.set_markeredgecolor(col)
 
-        # ── log y-scale: SPP (~10 m) and B2B/L5 (~0.5 m) co-visible ─────────
+        # ── log y-scale: SPP and B2B/L5 co-visible ────────────────────────────
         all_vals = np.concatenate([d[d > 0] for d in data])
-        ymin_data = float(np.min(all_vals)) * 0.6   # 40% below smallest point
-        ax.set_yscale("log")
-        ax.set_ylim(bottom=ymin_data)
-        ax.yaxis.set_major_formatter(ticker.FuncFormatter(
-            lambda v, _: f"{v:g}" if v >= 0.01 else ""
-        ))
-        ax.yaxis.set_minor_formatter(ticker.NullFormatter())
-        ax.tick_params(axis="y", which="minor", length=0)
+        if len(all_vals) > 0:
+            ymin_data = float(np.min(all_vals)) * 0.6   # 40% below smallest point
+            ax.set_yscale("log")
+            ax.set_ylim(bottom=ymin_data)
+            ax.yaxis.set_major_formatter(ticker.FuncFormatter(
+                lambda v, _: f"{v:g}" if v >= 0.01 else ""
+            ))
+            ax.yaxis.set_minor_formatter(ticker.NullFormatter())
+            ax.tick_params(axis="y", which="minor", length=0)
 
         # ── median badge: above upper whisker cap, coloured border ────────────
-        # bp["caps"] stores (lower_cap, upper_cap) pairs → every odd index
         for i, d in enumerate(data):
             med       = float(np.median(d))
             upper_cap = float(bp["caps"][2 * i + 1].get_ydata()[0])
@@ -275,14 +353,21 @@ def plot_boxplots(series, out_dir: Path):
             tick.set_color(col)
             tick.set_fontweight("bold")
 
-        ax.set_ylabel(
-            "Horizontal error (m) — log scale" if ri == 0 else "",
-            fontsize=10,
-        )
+        if err_type == "horizontal":
+            ax.set_ylabel(
+                "Horizontal error (m) — log scale" if ri == 0 else "",
+                fontsize=10,
+            )
+        else:
+            ax.set_ylabel(
+                "Vertical error (m) — log scale" if ri == 0 else "",
+                fontsize=10,
+            )
         ax.set_xlim(0.4, len(data) + 0.6)
 
+    title_suffix = "Horizontal" if err_type == "horizontal" else "Vertical"
     fig.suptitle(
-        "Full Error Distribution by Round & Configuration",
+        f"Full {title_suffix} Error Distribution by Round & Configuration",
         fontsize=13, fontweight="bold",
     )
 
@@ -299,8 +384,14 @@ def plot_boxplots(series, out_dir: Path):
         edgecolor="#cccccc",
     )
 
-    fname = "error_distribution_boxplot.png"
+    fname = f"{err_type}_error_distribution_boxplot.png"
     fig.savefig(out_dir / fname, bbox_inches="tight", dpi=150)
+    
+    # Also save to old horizontal name if applicable
+    if err_type == "horizontal":
+        old_fname = "error_distribution_boxplot.png"
+        fig.savefig(out_dir / old_fname, bbox_inches="tight", dpi=150)
+        
     plt.close(fig)
     print(f"  Saved {fname}")
 
@@ -316,27 +407,49 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Loading error files from: {processed_root}")
-    stats, series = load_all(processed_root)
+    stats, series_h, series_v = load_all(processed_root)
 
     if stats.empty:
         print("No error files found. Check your paths and filenames.")
         sys.exit(1)
 
-    print(f"\nLoaded data for: {sorted(series.keys())}")
+    print(f"\nLoaded data for horizontal: {sorted(series_h.keys())}")
+    print(f"Loaded data for vertical: {sorted(series_v.keys())}")
     print("\nGenerating plots …")
 
-    plot_grouped_bars(stats, out_dir, log_scale=False)
-    plot_grouped_bars(stats, out_dir, log_scale=True)
-    plot_boxplots(series, out_dir)
+    # Grouped bars — mean
+    plot_grouped_bars(stats, out_dir, err_type="horizontal", log_scale=False, stat="mean")
+    plot_grouped_bars(stats, out_dir, err_type="horizontal", log_scale=True,  stat="mean")
+    plot_grouped_bars(stats, out_dir, err_type="vertical",   log_scale=False, stat="mean")
+    plot_grouped_bars(stats, out_dir, err_type="vertical",   log_scale=True,  stat="mean")
+
+    # Grouped bars — median (robust to transient spikes)
+    plot_grouped_bars(stats, out_dir, err_type="horizontal", log_scale=False, stat="median")
+    plot_grouped_bars(stats, out_dir, err_type="vertical",   log_scale=False, stat="median")
+
+    # Boxplots
+    plot_boxplots(series_h, out_dir, err_type="horizontal")
+    plot_boxplots(series_v, out_dir, err_type="vertical")
 
     # ── summary CSV ──────────────────────────────────────────────────────────
     csv_path = out_dir / "summary_table.csv"
     stats.reset_index().rename(columns={
         "round": "Round", "source": "Configuration",
-        "n": "Matched Points", "mean": "Mean Error (m)",
-        "median": "Median Error (m)", "std": "Std Dev (m)",
-        "min": "Min Error (m)", "max": "Max Error (m)",
-        "p95": "95th Percentile (m)",
+        "n": "Matched Points",
+        "h_mean": "Mean Horiz Error (m)",
+        "h_median": "Median Horiz Error (m)",
+        "h_std": "Std Dev Horiz Error (m)",
+        "h_min": "Min Horiz Error (m)",
+        "h_max": "Max Horiz Error (m)",
+        "h_p95": "95th Percentile Horiz Error (m)",
+        "v_mean": "Mean Vert Error (m)",
+        "v_median": "Median Vert Error (m)",
+        "v_std": "Std Dev Vert Error (m)",
+        "v_min": "Min Vert Error (m)",
+        "v_max": "Max Vert Error (m)",
+        "v_p95": "95th Percentile Vert Error (m)",
+        "d3_mean": "Mean 3D Error (m)",
+        "d3_median": "Median 3D Error (m)",
     }).to_csv(csv_path, index=False, float_format="%.4f")
     print(f"  Saved summary_table.csv")
 
