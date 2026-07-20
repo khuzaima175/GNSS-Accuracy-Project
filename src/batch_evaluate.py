@@ -6,8 +6,16 @@ Generates the following outputs in each round directory:
   - roundN_spp_error.csv
   - roundN_b2b_error.csv
   - roundN_l5_error.csv
+
+Usage:
+    python batch_evaluate.py [--tolerance SECONDS]
+
+    --tolerance SECONDS  Maximum time gap (seconds) for a raw→truth match to be
+                         accepted. Default: 1.0. Use 0.2 for a tighter check to
+                         verify that timing slop isn't inflating error numbers.
 """
 
+import argparse
 from pathlib import Path
 import sys
 
@@ -17,6 +25,19 @@ from merge_and_evaluate import merge_and_evaluate
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Batch-evaluate GNSS error across all rounds.")
+    parser.add_argument(
+        "--tolerance",
+        type=float,
+        default=1.0,
+        metavar="SECONDS",
+        help="Max time gap (s) for raw→truth matching. Default: 1.0. Try 0.2 to check for timing slop.",
+    )
+    args = parser.parse_args()
+    tolerance = args.tolerance
+    if tolerance != 1.0:
+        print(f"[INFO] Using tighter timestamp tolerance: {tolerance}s (default is 1.0s)")
+
     processed_root = Path("data/processed")
     rounds = [1, 2, 3]
     sources = ["spp", "b2b", "l5"]
@@ -70,7 +91,8 @@ def main():
             print(f"Out:   {output_csv}")
 
             try:
-                merge_and_evaluate(str(raw_csv), str(truth_csv), str(output_csv))
+                merge_and_evaluate(str(raw_csv), str(truth_csv), str(output_csv),
+                                   tolerance_seconds=tolerance)
             except Exception as e:
                 print(f"Error evaluating Round {r} {s}: {e}")
 
