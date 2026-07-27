@@ -92,6 +92,7 @@ python build_fusion_dataset.py \
     data/processed/"Round1 1026-1035"/round1_fusion_dataset.csv
 """
 
+from pathlib import Path
 import sys
 import numpy as np
 import pandas as pd
@@ -249,16 +250,32 @@ def build_fusion_dataset(spp_csv, b2b_csv, l5_csv, nrtk_csv, output_csv,
     merged["heading_rate_dps"]   = heading_rate
 
     # ----------------------------------------------------------------
-    # Convenience label columns (Section 12.2's "training label"):
-    # SPP-relative error vs. truth. You can train against these
-    # directly, OR against truth_lat/lon/height as absolute targets --
-    # both are valid; these are just provided for convenience since
-    # they match your existing error-metric conventions.
+    # Merge Satellite-level features if roundN_sat_features.csv exists
     # ----------------------------------------------------------------
-    merged["target_horizontal_error_m"] = merged.apply(
-        lambda r: horizontal_distance_m(r.spp_lat, r.spp_lon, r.truth_lat, r.truth_lon), axis=1)
-    if "spp_height" in merged.columns and "truth_height" in merged.columns:
-        merged["target_vertical_error_m"] = merged["spp_height"] - merged["truth_height"]
+    sat_features_file = Path(output_csv).parent / (Path(output_csv).stem.replace("fusion_dataset", "sat_features") + ".csv")
+    if sat_features_file.exists():
+        print(f"Merging satellite features from {sat_features_file.name}...")
+        sat_df = pd.read_csv(sat_features_file)
+        sat_df["timestamp_utc"] = pd.to_datetime(sat_df["timestamp_utc"], utc=True)
+        sat_df = sat_df.sort_values("timestamp_utc").reset_index(drop=True)
+        
+        # Rename overlapping DOP names if needed to avoid collision
+        rename_map = {}
+        for c in ["hdop"]:
+            if c in sat_df.columns:
+                rename_map[c] = f"sat_{c}"
+        if rename_map:
+            sat_df = sat_df.rename(columns=rename_map)
+
+        merged["timestamp_utc"] = pd.to_datetime(merged["timestamp_utc"], utc=True)
+
+        merged = pd.merge_asof(
+            merged.sort_values("timestamp_utc"),
+            sat_df,
+            on="timestamp_utc",
+            direction="nearest",
+            tolerance=pd.Timedelta(seconds=1.0)
+        )
 
     merged.to_csv(output_csv, index=False)
 

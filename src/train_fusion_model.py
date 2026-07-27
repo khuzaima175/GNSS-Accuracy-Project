@@ -110,11 +110,11 @@ FEATURE_COLUMNS = [
     "d_spp_b2b_m", "d_spp_l5_m", "d_b2b_l5_m",
     "dv_spp_b2b_m", "dv_spp_l5_m", "dv_b2b_l5_m",
     "speed_mps", "acceleration_mps2", "heading_deg", "heading_rate_dps",
-    # Signal-quality features: num_sats and hdop capture satellite geometry
-    # quality that the delta/dynamics features can't fully substitute for.
-    # spp_fix_quality will get near-zero XGBoost importance (constant after
-    # the pipeline's SPP-fixed filter) -- harmless, XGBoost ignores it.
     "spp_fix_quality", "spp_num_sats", "spp_hdop",
+    # Satellite-level signal quality & geometry features (from GSV/GSA sentences)
+    "snr_mean", "snr_std", "snr_max",
+    "num_low_elev_sats", "num_high_snr_sats",
+    "pdop", "vdop",
 ]
 
 
@@ -210,6 +210,15 @@ def evaluate_round(round_name, train_df, test_df):
     v_err = np.abs(corrected_height - test_df["truth_height"].to_numpy())
 
     baseline_h = test_df["weighted_horizontal_error_m"].to_numpy()
+    baseline_v = test_df["weighted_vertical_error_m"].to_numpy()
+
+    # True per-epoch 3D errors -- both arrays are on the SAME n epochs
+    # (the rows that survived dropna), so this is a valid per-epoch combination.
+    # Note: Stage 1 horizontal is NOT cross-validated (no learned params),
+    # while XGBoost vertical IS LORO cross-validated.
+    baseline_3d  = np.sqrt(baseline_h ** 2 + baseline_v ** 2)
+    # "Best combo": Stage 1 horizontal (can't be beaten by ML) + XGBoost vertical
+    combined_3d  = np.sqrt(baseline_h ** 2 + v_err ** 2)
 
     print(f"\n=== Test round: {round_name} (n={len(test_df)}) ===")
     print(f"  Stage 1 baseline  -- mean: {baseline_h.mean():.3f}  median: {np.median(baseline_h):.3f}  "
@@ -218,8 +227,10 @@ def evaluate_round(round_name, train_df, test_df):
           f"rms: {np.sqrt((h_err**2).mean()):.3f}")
     improvement = 100 * (1 - h_err.mean() / baseline_h.mean())
     print(f"  Improvement over baseline: {improvement:+.1f}%")
-    print(f"  Vertical error -- ML mean: {v_err.mean():.3f}  (baseline was "
-          f"{test_df['weighted_vertical_error_m'].mean():.3f})")
+    print(f"  Vertical -- XGBoost mean: {v_err.mean():.3f}  Stage 1 baseline: {baseline_v.mean():.3f}  "
+          f"improvement: {100*(1 - v_err.mean()/baseline_v.mean()):+.1f}%")
+    print(f"  3D -- Stage 1 per-epoch mean: {baseline_3d.mean():.3f}  "
+          f"Best combo (S1-H + XGB-V) per-epoch mean: {combined_3d.mean():.3f}")
 
     if HAVE_XGB:
         importances = models["east"].feature_importances_
@@ -228,7 +239,7 @@ def evaluate_round(round_name, train_df, test_df):
         for name, imp in top:
             print(f"    {name}: {imp:.3f}")
 
-    return h_err, v_err
+    return h_err, v_err, baseline_3d, combined_3d
 
 
 def main(round_files):
@@ -238,20 +249,27 @@ def main(round_files):
         print(f"Loading Round {idx}...")
         rounds[idx] = load_round(round_files[i], round_files[i + 1])
 
-    all_h, all_v = [], []
+    all_h, all_v, all_b3d, all_c3d = [], [], [], []
     for test_idx in sorted(rounds.keys()):
         train_df = pd.concat([rounds[i] for i in rounds if i != test_idx], ignore_index=True)
         test_df = rounds[test_idx]
-        h_err, v_err = evaluate_round(f"Round {test_idx}", train_df, test_df)
+        h_err, v_err, baseline_3d, combined_3d = evaluate_round(f"Round {test_idx}", train_df, test_df)
         all_h.append(h_err)
         all_v.append(v_err)
+        all_b3d.append(baseline_3d)
+        all_c3d.append(combined_3d)
 
-    pooled_h = np.concatenate(all_h)
-    pooled_v = np.concatenate(all_v)
+    pooled_h   = np.concatenate(all_h)
+    pooled_v   = np.concatenate(all_v)
+    pooled_b3d = np.concatenate(all_b3d)
+    pooled_c3d = np.concatenate(all_c3d)
     print("\n=== Pooled across all 3 leave-one-round-out folds ===")
-    print(f"  Mean horizontal error: {pooled_h.mean():.3f} m")
-    print(f"  RMS horizontal error:  {np.sqrt((pooled_h**2).mean()):.3f} m")
-    print(f"  Mean vertical error:   {pooled_v.mean():.3f} m")
+    print(f"  Horizontal -- Stage 1 mean: {pooled_h.mean():.3f} m  rms: {np.sqrt((pooled_h**2).mean()):.3f} m")
+    print(f"  Vertical   -- XGBoost mean: {pooled_v.mean():.3f} m  rms: {np.sqrt((pooled_v**2).mean()):.3f} m")
+    print(f"  3D Stage 1 (per-epoch actual mean):           {pooled_b3d.mean():.3f} m")
+    print(f"  3D Best combo S1-H + XGB-V (per-epoch actual): {pooled_c3d.mean():.3f} m  "
+          f"(Jensen lower bound would be {np.sqrt(pooled_h.mean()**2 + pooled_v.mean()**2):.3f} m)")
+    print(f"  3D improvement: {100*(1 - pooled_c3d.mean()/pooled_b3d.mean()):+.1f}%")
 
 
 if __name__ == "__main__":
