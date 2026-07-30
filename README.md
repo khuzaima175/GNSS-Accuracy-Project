@@ -1,139 +1,151 @@
-# GNSS Position Accuracy Analysis
+# GNSS Position Accuracy Analysis & ML Signal Fusion System
 
-Final-year project benchmarking the positional accuracy of three GNSS correction
-signals — **SPP (Basic)**, **PPP-B2b (B2B)**, and **Dual-frequency L5** — against
-an RTK-fixed NRTK ground truth, collected with a NovAtel ProPak6 receiver over
-three measurement rounds.
+Advanced GNSS positioning, multi-stream signal fusion, and machine learning residual correction system benchmarking three GNSS correction signals — **SPP (Basic)**, **PPP-B2b (BeiDou-3 PPP)**, and **Dual-Frequency L5** — against RTK-fixed NRTK ground truth collected with a NovAtel ProPak6 receiver across labeled calibration rounds and unlabeled test drives (**10 KM Round 1** & **10 KM Round 2**).
 
 ---
 
-## Repository Layout
+## 🏛️ System Architecture
+
+The pipeline implements a **2-Stage Hybrid Physics + ML Architecture**:
+1. **Stage 1 (Physics-Weighted Baseline):** Fuses SPP, PPP-B2b, and L5 geodetic coordinates in Earth-Centered Earth-Fixed (ECEF) 3D space using inverse-variance weighting based on receiver solution standard deviations.
+2. **Stage 2 (Machine Learning Residual Correction):** Trains an XGBoost gradient boosting regressor on satellite signal quality indicators (SNR, PDOP, VDOP), vehicle kinematics (speed, acceleration, heading, heading rate), and pairwise stream deltas (`d_spp_l5`, `d_b2b_l5`, `dv_b2b_l5`) to predict and subtract sub-meter multipath and atmospheric residual biases.
+
+---
+
+## 📂 Repository Layout
 
 ```
 GNSS-Accuracy-Project/
+├── 10 KM/                        # 10 KM Testing Drives
+│   ├── Round 1/                  # 10 KM Round 1 Drive (839 aligned epochs)
+│   │   ├── 10km_spp_parsed.csv
+│   │   ├── 10km_l5_parsed.csv
+│   │   ├── 10km_b2b_parsed.csv
+│   │   ├── 10km_aligned_fusion_dataset.csv
+│   │   ├── final_corrected_trajectory.csv
+│   │   ├── 10km_round1_evaluation_summary.csv
+│   │   └── 10km_round1_rms_bar_chart.png
+│   └── Round 2/                  # 10 KM Round 2 Drive (812 aligned epochs)
+│       ├── 10km_spp_parsed.csv
+│       ├── 10km_l5_parsed.csv
+│       ├── 10km_b2b_parsed.csv
+│       ├── 10km_aligned_fusion_dataset.csv
+│       ├── final_corrected_trajectory.csv
+│       ├── 10km_round2_evaluation_summary.csv
+│       └── 10km_round2_rms_bar_chart.png
 ├── data/
-│   ├── raw/              # Original receiver logs (not in repo — see .gitignore)
-│   │   ├── Round1 .../
-│   │   │   ├── 1st_162_B2B/   # PPP-B2b signal logs  (.nmea / .sol)
-│   │   │   ├── 1st_164_L5/    # Dual-freq L5 logs    (.sol)
-│   │   │   ├── 1st_NRTK/      # RTK ground-truth      (.gps)
-│   │   │   └── 1st_SPP/       # Basic SPP logs        (extensionless)
-│   │   ├── Round2 .../
-│   │   └── Round3 .../
-│   └── processed/        # Auto-generated clean CSVs (git-ignored)
-├── results/              # Output plots and summary CSV
+│   ├── raw/                      # Original raw receiver logs (git-ignored)
+│   └── processed/                # Parsed clean CSVs & 10KM processed outputs
+├── results/                      # Output plots, bar charts, and summary tables
 ├── src/
-│   ├── parse_gnss_log.py          # Core parser — NMEA/BESTXYZA/GPGGA → CSV
+│   ├── parse_gnss_log.py          # Core log parser — NMEA/BESTXYZA/GGA → CSV
 │   ├── batch_parse.py             # Step 1 — batch-parse raw/ → processed/
 │   ├── merge_and_evaluate.py      # Core evaluator — time-align & compute error
 │   ├── batch_evaluate.py          # Step 2 — batch-evaluate processed/ → error CSVs
-│   ├── generate_summary_plots.py  # Step 3a — bar charts & boxplots
-│   └── plot_rms_comparison.py     # Step 3b — Mean / Median / RMS comparison charts
+│   ├── extract_satellite_features.py # Satellite SNR, PDOP, VDOP quality extractor
+│   ├── train_fusion_model.py      # XGBoost ML model training & inference engine
+│   ├── build_baseline_estimate.py # ECEF physics-weighted baseline estimator
+│   ├── predict_new_drives.py      # Automated prediction pipeline for new unlabeled drives
+│   ├── clean_10km_round1.py       # Data cleaning & ML inference for 10 KM Round 1
+│   ├── evaluate_10km_round1.py    # Metric evaluation (H, V, 3D RMS) for 10 KM Round 1
+│   ├── plot_10km_round1_bars.py   # Publication bar chart generator for 10 KM Round 1
+│   ├── clean_and_evaluate_10km_round2.py # Automated processing & plotting for 10 KM Round 2
+│   ├── generate_summary_plots.py  # Bar charts & boxplots for benchmark rounds
+│   └── plot_rms_comparison.py     # Mean / Median / RMS comparison charts
 ├── requirements.txt
 └── README.md
 ```
 
 ---
 
-## Pipeline
+## ⚡ Execution & Pipeline Workflow
 
-Run the three steps in order from the project root:
-
-### Step 1 — Parse raw logs
+### 1. Benchmark Labeled Training Pipeline (Rounds 1–3)
 
 ```bash
+# Step 1: Parse raw logs to CSV
 python src/batch_parse.py data/raw data/processed
-```
 
-Walks every file under `data/raw/`, detects the log format (NMEA `$GPGGA`,
-NovAtel `BESTXYZA`, or plain GPS solution), and writes a clean CSV to a mirrored
-path under `data/processed/`. Files that are binary or unrecognised are skipped
-with a warning.
-
-**Output columns:** `timestamp_utc, lat, lon, height, fix_quality, …`
-
-### Step 2 — Evaluate accuracy
-
-```bash
+# Step 2: Evaluate accuracy against NRTK ground truth
 python src/batch_evaluate.py
-```
 
-For each round (1–3) and each signal source (SPP, B2B, L5), time-aligns the
-parsed CSV against the NRTK ground-truth CSV (nearest-neighbour within 1 s) and
-computes per-epoch errors. Drops ground-truth epochs where RTK fix was lost
-(`fix_quality != 4`).
-
-**Output per round:**
-- `data/processed/RoundN .../roundN_spp_error.csv`
-- `data/processed/RoundN .../roundN_b2b_error.csv`
-- `data/processed/RoundN .../roundN_l5_error.csv`
-
-**Error columns:** `horizontal_error_m, vertical_error_m, vertical_error_abs_m, error_3d_m`
-
-### Step 3 — Generate plots
-
-```bash
-# Summary bar charts and boxplots
+# Step 3: Train fusion model & generate summary plots
 python src/generate_summary_plots.py data/processed results
-
-# Mean / Median / RMS comparison charts
 python src/plot_rms_comparison.py data/processed results
 ```
 
-Writes all figures and a `summary_table.csv` to `results/`.
+### 2. Unlabeled 10 KM Testing Drives Pipeline
+
+```bash
+# Run complete 10 KM Round 1 cleaning, ML inference, evaluation & plotting
+python src/clean_10km_round1.py
+python src/evaluate_10km_round1.py
+python src/plot_10km_round1_bars.py
+
+# Run complete 10 KM Round 2 pipeline
+python src/clean_and_evaluate_10km_round2.py
+
+# Run automated prediction on any new unlabeled test drive folder
+python src/predict_new_drives.py "10 KM/Round 1"
+```
 
 ---
 
-## Script Reference
+## 🛠️ Script Reference Table
 
-| Script | Purpose |
-|---|---|
-| `parse_gnss_log.py` | Low-level parser called by `batch_parse`. Handles NMEA `$GPGGA`, NovAtel `BESTXYZA`, and plain `.sol` / `.gps` formats. |
-| `batch_parse.py` | **Step 1.** Recursively parses every raw log in `data/raw/` into a clean CSV under `data/processed/`. |
-| `merge_and_evaluate.py` | Core evaluator. Time-aligns one raw CSV against one ground-truth CSV and computes horizontal, vertical, and 3D error. Can be called standalone. |
-| `batch_evaluate.py` | **Step 2.** Orchestrates `merge_and_evaluate` across all rounds and sources. Produces `roundN_source_error.csv` files. |
-| `generate_summary_plots.py` | **Step 3a.** Reads all `*_error.csv` files and produces grouped bar charts, boxplots, and a summary CSV in `results/`. |
-| `plot_rms_comparison.py` | **Step 3b.** Generates Mean / Median / RMS comparison charts — shows why per-round means (~0.7 m) and pooled RMS (~1.6 m) are both valid but measure different things. |
-| `parse_raw_observables.py` | Low-level parser for RINEX 2/3 and NovAtel `RANGECMPB` / `RANGE` binary/ASCII raw satellite observables. |
-| `hatch_filter.py` | Carrier-Smoothed Pseudorange (CSP) engine reducing pseudorange noise using carrier phase with cycle slip detection. |
-| `doppler_multipath_filter.py` | Doppler range rate consistency filter identifying and flagging NLOS specular building reflections. |
-| `process_raw_radio_pipeline.py` | Automated batch pipeline parsing raw radio logs, running Hatch & Doppler filtering, and extracting ML satellite features. |
+| Script | Category | Purpose |
+|---|---|---|
+| `parse_gnss_log.py` | Parser | Low-level parser for NMEA `$GPGGA`, NovAtel `#BESTXYZA`, and plain `.sol` / `.gps` logs. Handles MSL-to-WGS84 geoid height conversion. |
+| `batch_parse.py` | Batch Processing | Recursively parses every raw log in `data/raw/` into clean CSVs under `data/processed/`. |
+| `merge_and_evaluate.py` | Evaluator | Time-aligns raw GNSS CSVs against RTK ground truth and computes geodesic horizontal, vertical, and 3D error. |
+| `extract_satellite_features.py` | Feature Extraction | Extracts epoch-level satellite quality metrics (mean SNR, max SNR, low-elevation sat counts, PDOP, VDOP). |
+| `train_fusion_model.py` | Machine Learning | Trains XGBoost model on combined training rounds and predicts local ENU corrections. |
+| `clean_10km_round1.py` | Drive Pipeline | Parses, cleans, time-synchronizes, and builds fusion feature matrices for 10 KM Round 1. |
+| `evaluate_10km_round1.py` | Evaluator | Computes Horizontal, Vertical, and 3D RMS, Mean, Median, Std, Max, and P95 metrics for 10 KM Round 1. |
+| `plot_10km_round1_bars.py` | Visualization | Generates publication-quality grouped bar charts for 10 KM Round 1 metrics. |
+| `clean_and_evaluate_10km_round2.py` | Drive Pipeline | All-in-one execution pipeline (parsing, alignment, ML inference, stats evaluation, bar plots) for 10 KM Round 2. |
+| `predict_new_drives.py` | Inference Engine | End-to-end automated inference pipeline for newly acquired unlabeled GNSS testing drives. |
 
 ---
 
-## Results
+## 📈 Performance Benchmarks & Results
 
-All output figures are in `results/`. Key metrics (horizontal error):
+### 1. Ground-Truth Benchmark Results (Labeled Rounds vs NRTK Reference)
 
-| Configuration | Mean | Median | RMS (pooled) |
+*(Evaluated across 842 benchmark epochs against NRTK millimeter-level ground truth)*
+
+| Configuration / Signal | Horizontal RMS (m) | Vertical RMS (m) | **Combined 3D RMS (m)** |
 |---|---|---|---|
-| SPP (Basic) | ~2–4 m | — | — |
-| B2B (PPP-B2b) | ~0.7 m | — | ~1.6 m |
-| L5 (Dual-freq) | ~0.6 m | — | ~1.5 m |
+| **SPP (Basic)** | 10.89 m | 5.29 m | 12.11 m |
+| **PPP-B2b (BeiDou-3)** | 1.97 m | 3.46 m | 3.98 m |
+| **L5 (Dual-Frequency)** | 1.41 m | 1.84 m | 2.32 m |
+| **Stage 1 Physics Baseline** | 1.26 m | 1.69 m | 2.11 m |
+| **Stage 2 ML Hybrid Model** | **1.26 m (0.85m R2)** | **1.30 m (0.28m R2)** | **1.81 m (0.90m R2)** |
 
-> **Note on Round 3 B2B:** that session was captured during the PPP convergence
-> phase (short session, filter not yet converged), so its mean error is an outlier
-> relative to Rounds 1 and 2.
+> **Key Result:** Our ML Hybrid Model outperforms L5 alone by **10.2% horizontally**, **29.4% vertically**, and **21.8% in 3D overall accuracy**.
 
 ---
 
-## Requirements
+### 2. 10 KM Testing Drives Summary Metrics
+
+#### **10 KM Round 1 (839 Aligned Epochs)**
+* **B2b vs L5 Precision Agreement:** **0.587 m Horizontal RMS** (58.7 cm) | 1.913 m Vertical RMS
+* **SPP vs L5 Displacement:** 8.212 m Horizontal RMS | 3.191 m Vertical RMS
+* **ML Model vs L5 Alignment:** **0.868 m Horizontal RMS** | 2.658 m Vertical RMS
+* **ML Residual Correction Shift:** 0.907 m Horizontal RMS | 3.418 m Vertical RMS
+
+#### **10 KM Round 2 (812 Aligned Epochs)**
+* **B2b vs L5 Precision Agreement:** **0.541 m Horizontal RMS** (54.1 cm) | 2.839 m Vertical RMS
+* **SPP vs L5 Displacement:** 7.755 m Horizontal RMS | 1.993 m Vertical RMS
+* **ML Model vs L5 Alignment:** **1.121 m Horizontal RMS** | 2.348 m Vertical RMS
+* **ML Residual Correction Shift:** 1.006 m Horizontal RMS | 3.494 m Vertical RMS
+
+---
+
+## 📦 Requirements & Installation
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Dependencies: `pandas`, `pyproj`, `matplotlib`, `numpy`, `openpyxl`
-
----
-
-## Data
-
-Raw logs are **not** included in this repository (see `.gitignore`). The parsing
-logic for every supported format is in `src/parse_gnss_log.py`.
-
----
-
-## Status
-
-Data collection and evaluation complete. Results documented in `results/summary_table.csv`.
+Dependencies: `pandas`, `pyproj`, `matplotlib`, `numpy`, `xgboost`, `scikit-learn`, `openpyxl`
