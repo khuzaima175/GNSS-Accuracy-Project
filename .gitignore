@@ -12,10 +12,15 @@ data/processed/
 *.net
 *.sbas
 
-# Exceptions: Allow 10 KM data directory and results CSVs
-!10 KM/
-!10 KM/**
-!results/*.csv
+# 10 KM test drive directory — exclude raw logs and data, keep charts only
+10 KM/**/*.csv
+10 KM/**/*.sol
+10 KM/**/10km_SPP
+10 KM/**/20240822*
+
+# Exception: Allow 10 KM evaluation summary CSVs and charts
+!10 KM/**/*_evaluation_summary.csv
+!10 KM/**/*_rms_bar_chart.png
 
 # Python
 __pycache__/
