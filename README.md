@@ -94,6 +94,10 @@ Writes all figures and a `summary_table.csv` to `results/`.
 | `batch_evaluate.py` | **Step 2.** Orchestrates `merge_and_evaluate` across all rounds and sources. Produces `roundN_source_error.csv` files. |
 | `generate_summary_plots.py` | **Step 3a.** Reads all `*_error.csv` files and produces grouped bar charts, boxplots, and a summary CSV in `results/`. |
 | `plot_rms_comparison.py` | **Step 3b.** Generates Mean / Median / RMS comparison charts — shows why per-round means (~0.7 m) and pooled RMS (~1.6 m) are both valid but measure different things. |
+| `parse_raw_observables.py` | Low-level parser for RINEX 2/3 and NovAtel `RANGECMPB` / `RANGE` binary/ASCII raw satellite observables. |
+| `hatch_filter.py` | Carrier-Smoothed Pseudorange (CSP) engine reducing pseudorange noise using carrier phase with cycle slip detection. |
+| `doppler_multipath_filter.py` | Doppler range rate consistency filter identifying and flagging NLOS specular building reflections. |
+| `process_raw_radio_pipeline.py` | Automated batch pipeline parsing raw radio logs, running Hatch & Doppler filtering, and extracting ML satellite features. |
 
 ---
 

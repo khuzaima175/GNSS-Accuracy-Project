@@ -12,6 +12,11 @@ data/processed/
 *.net
 *.sbas
 
+# Exceptions: Allow 10 KM data directory and results CSVs
+!10 KM/
+!10 KM/**
+!results/*.csv
+
 # Python
 __pycache__/
 *.pyc

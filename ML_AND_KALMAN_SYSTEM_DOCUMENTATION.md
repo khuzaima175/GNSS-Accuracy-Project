@@ -147,8 +147,15 @@ The pipeline processes single-point positioning (**SPP**), PPP-B2B (**B2B**), an
 * `src/train_fusion_model.py`: Stage 2 LORO cross-validated XGBoost/HistGB training.
 * `src/kalman_refine.py`: Stage 3 Constant-Velocity Kalman Filter post-processor.
 * `src/predict_blind_dataset.py`: Final inference script for unlabeled data (e.g. 30km set).
+* `src/predict_new_drives.py`: End-to-end automation tool to process, parse, extract satellite features, and run inference on raw/solution test drive folders.
 
 ### 6.2 Execution Guide
+
+#### Running Inference on New Test Drive Folders:
+```powershell
+# Automatically parses files, extracts features, and creates final_corrected_trajectory.csv
+python src/predict_new_drives.py "C:\Users\Khzuaima\Downloads\Testing Data"
+```
 
 #### Rebuilding Fusion Datasets (Single Round Example):
 ```powershell

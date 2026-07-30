@@ -1,17 +1,21 @@
 """
 extract_satellite_features.py
 
-Extracts satellite-level signal quality and geometry features from raw NMEA 
-files (supporting both uncompressed .nmea files and .tar.gz archives).
+Extracts satellite-level signal quality, carrier phase stability, Doppler innovations,
+and geometry features from raw NMEA or RINEX / raw observable logs.
 
 Features extracted per epoch:
 - snr_mean, snr_std, snr_max: Signal strength statistics across visible satellites
 - num_low_elev_sats: Count of sats < 15° (prone to multipath/tropospheric delay)
 - num_high_snr_sats: Count of sats with SNR >= 40 (strong line-of-sight)
 - pdop, hdop, vdop: Full geometric dilution of precision from GSA sentences
+- doppler_residual_mean, doppler_residual_max: Doppler consistency across visible channels
+- num_multipath_rejected: Count of satellites flagged as NLOS specular reflections
+- hatch_smoothing_gain_mean: Carrier phase smoothing correction magnitude
+- cycle_slip_count: Total cycle slips occurring across satellites in current epoch
 
 Usage:
-    python extract_satellite_features.py <input_nmea_or_targz> <output_sat_features.csv>
+    python extract_satellite_features.py <input_file> <output_sat_features.csv>
 """
 
 import sys
@@ -19,6 +23,15 @@ import tarfile
 from pathlib import Path
 import pandas as pd
 import numpy as np
+
+# Import raw radio modules
+try:
+    from parse_raw_observables import parse_raw_observables
+    from hatch_filter import apply_hatch_filter_to_dataframe
+    from doppler_multipath_filter import filter_doppler_multipath
+    HAS_RAW_RADIO = True
+except ImportError:
+    HAS_RAW_RADIO = False
 
 
 def open_nmea_stream(input_path):
@@ -35,7 +48,61 @@ def open_nmea_stream(input_path):
         return f, None
 
 
+def extract_raw_radio_features_from_df(raw_df):
+    """
+    Computes per-epoch raw radio features from a raw observables DataFrame.
+    """
+    # 1. Apply Doppler Multipath Rejection Filter
+    df_mp = filter_doppler_multipath(raw_df)
+    
+    # 2. Apply Hatch Carrier Phase Filter
+    df_hatch = apply_hatch_filter_to_dataframe(df_mp)
+    
+    # Group per epoch (timestamp_utc)
+    records = []
+    for ts, group in df_hatch.groupby("timestamp_utc"):
+        snrs = group["snr_dbhz"].dropna().tolist() if "snr_dbhz" in group else []
+        d_res = group["doppler_residual_ms"].dropna().tolist() if "doppler_residual_ms" in group else []
+        gains = group["hatch_smoothing_gain_m"].dropna().tolist() if "hatch_smoothing_gain_m" in group else []
+        slips = group["cycle_slip_flag"].sum() if "cycle_slip_flag" in group else 0
+        nlos = group["is_multipath_nlos"].sum() if "is_multipath_nlos" in group else 0
+        
+        rec = {
+            "timestamp_utc": ts,
+            "snr_mean": np.mean(snrs) if snrs else np.nan,
+            "snr_std": np.std(snrs) if snrs else 0.0,
+            "snr_max": np.max(snrs) if snrs else np.nan,
+            "num_high_snr_sats": sum(1 for s in snrs if s >= 40),
+            "doppler_residual_mean": np.mean(d_res) if d_res else 0.0,
+            "doppler_residual_max": np.max(d_res) if d_res else 0.0,
+            "num_multipath_rejected": nlos,
+            "hatch_smoothing_gain_mean": np.mean(gains) if gains else 0.0,
+            "cycle_slip_count": slips,
+            "pdop": np.nan, "hdop": np.nan, "vdop": np.nan
+        }
+        records.append(rec)
+        
+    return pd.DataFrame(records)
+
+
 def extract_satellite_features(input_path, output_csv):
+    p = Path(input_path)
+    
+    # Check if raw RINEX or NovAtel log file
+    if p.suffix in [".obs", ".rnx", ".nc", ".asc"] or "RANGE" in p.name:
+        if HAS_RAW_RADIO:
+            print(f"[INFO] Parsing raw radio observables for feature extraction from {p.name}")
+            raw_df = parse_raw_observables(input_path)
+            if not raw_df.empty:
+                df = extract_raw_radio_features_from_df(raw_df)
+                output_path = Path(output_csv)
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                df.to_csv(output_path, index=False)
+                print(f"Extracted {len(df)} epochs of raw radio features -> {output_csv}")
+                return
+        else:
+            print("[WARN] Raw radio modules not found. Falling back to NMEA parser.")
+
     f_stream, tf_handle = open_nmea_stream(input_path)
 
     current_date = None
@@ -177,6 +244,6 @@ def extract_satellite_features(input_path, output_csv):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        print("Usage: python extract_satellite_features.py <input_nmea_or_targz> <output_sat_features.csv>")
+        print("Usage: python extract_satellite_features.py <input_file> <output_sat_features.csv>")
         sys.exit(1)
     extract_satellite_features(sys.argv[1], sys.argv[2])

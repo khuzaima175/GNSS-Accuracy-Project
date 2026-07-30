@@ -21,6 +21,7 @@ The system integrates multi-receiver correction streams — Single Point Positio
 | **[build_hybrid_solution.py](file:///g:/GNSS-Accuracy-Project/src/build_hybrid_solution.py)** | **Stage 3 Hybrid Combination**: Combines Stage 1's horizontal weighted average (best horizontal accuracy) with Stage 2's ML vertical prediction (best vertical accuracy). | `fusion_dataset.csv` + `baseline_error.csv` | `roundN_hybrid_error.csv` |
 | **[diagnose_fusion_gaps.py](file:///g:/GNSS-Accuracy-Project/src/diagnose_fusion_gaps.py)** | **Pre-Fusion Diagnostics**: Analyzes timestamp matching quality, missing epoch counts, and temporal gaps prior to model building. | Parsed CSVs | Alignment summary report |
 | **[predict_blind_dataset.py](file:///g:/GNSS-Accuracy-Project/src/predict_blind_dataset.py)** | **Real-World Inference**: Executes trained models on unlabelled test drive datasets where ground truth NRTK is absent. | Unlabelled test datasets | Predicted coordinates CSV |
+| **[predict_new_drives.py](file:///g:/GNSS-Accuracy-Project/src/predict_new_drives.py)** | **End-to-End Test Drive Inference**: Automatically parses raw SPP, B2B, and L5 logs, extracts satellite features, runs ECEF baseline weighted average, trains Stage 2 vertical corrections, and outputs corrected WGS84 trajectory. Handles raw NMEA logs lacking GSV/GSA data with robust fallback defaults. | Raw/solution drive folders (SPP, B2B, L5) | `final_corrected_trajectory.csv` |
 
 ---
 
@@ -122,6 +123,18 @@ $$\text{Final Height} = \text{weighted\_height} + \text{pred\_up}$$
 | **Round 3** *(n = 250)* | Stage 1 Baseline | 1.648 m | 1.884 m | B2B in PPP convergence phase. |
 | | Stage 2 ML Fusion | 1.784 m | **1.458 m** | **22.6% Vertical Improvement** despite high noise |
 | | Stage 3 Kalman | **1.647 m** | 1.884 m | Zero filter divergence |
+
+### C. Advanced ML Experiments (Existing Data Benchmarks)
+To explore alternate ML paradigms without gathering new physical drive logs, we built a test harness implementing 6 distinct strategies using LORO cross-validation:
+
+1. **Temporal Memory (Exp 1 - Lag 1-3)**: Leveraged multi-second autocorrelation of multipath noise. Result: Pooled horizontal mean degraded to **1.068m (-25.0%)**.
+2. **Delta & Differencing (Exp 2 - $\Delta_{1-2}$)**: Modeled dynamic divergence rates between streams. Result: Pooled mean degraded to **0.894m (-4.8%)**.
+3. **Regime Clustering (Exp 3 - $k=2$)**: Fit models on partitioned sky quality clusters. Result: Pooled mean degraded to **0.900m (-5.6%)**.
+4. **Gaussian Process Regression (Exp 4a/b)**: GPR points + uncertainty. Full feature set overfit heavily (**1.159m**), while a reduced 6-feature GPR model achieved **0.995m (-16.8%)**, demonstrating the hazard of high-dimensional kernels on small datasets.
+5. **Quantile Envelopes (Exp 5 - $[Q_{10}, Q_{90}]$)**: Target coverage was 80.0%, but empirical coverage collapsed to **33.6%**, proving horizontal error bounds are highly non-stationary and uncalibrated across unseen drives.
+6. **Gated Correction (Exp 6)**: Defaulting to pure Stage 1 baseline on clean segments and applying ML only on degraded epochs. Result: Gating degraded performance on all folds (**0.882m - 0.918m**), proving coordinate-level corrections add noise.
+
+**Key Technical Takeaway**: None of the 6 coordinate-level ML strategies beat Stage 1's physics-based horizontal baseline (0.852m pooled mean) consistently across folds, confirming the hybrid baseline approach is the optimal layout.
 
 ---
 

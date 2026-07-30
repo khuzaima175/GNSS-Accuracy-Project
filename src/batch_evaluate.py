@@ -22,6 +22,7 @@ import sys
 # Ensure src directory is in the path
 sys.path.append(str(Path(__file__).parent))
 from merge_and_evaluate import merge_and_evaluate
+from evaluate_epoch_log import main as run_epoch_log
 
 
 def main():
@@ -95,6 +96,16 @@ def main():
                                    tolerance_seconds=tolerance)
             except Exception as e:
                 print(f"Error evaluating Round {r} {s}: {e}")
+
+    # After all raw error CSVs are (re)generated, update the epoch-by-epoch
+    # full log and summary statistics tables.
+    print("\n==========================================")
+    print("GENERATING EPOCH-BY-EPOCH FULL LOG & SUMMARY STATS")
+    print("==========================================")
+    try:
+        run_epoch_log()
+    except Exception as e:
+        print(f"[WARNING] Epoch log generation failed: {e}")
 
 
 if __name__ == "__main__":
