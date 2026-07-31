@@ -31,7 +31,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.append(str(SRC_DIR))
 
 from parse_gnss_log import parse_file
-from extract_satellite_features import extract_satellite_features
+from extract_satellite_features import extract_satellite_features, extract_bestxyza_features
 from train_fusion_model import (
     load_round, make_model, FEATURE_COLUMNS, HAVE_XGB,
     local_enu_to_latlon,
@@ -116,14 +116,38 @@ def run_pipeline_round2():
     df_b2b, fmt_b2b = parse_file(str(b2b_raw))
     print(f"  -> B2b format: {fmt_b2b}, records: {len(df_b2b)}")
 
-    # Satellite features
+    # Satellite features — prefer BESTXYZA .sol (L5 then B2b), fallback to NMEA GSV/GSA
     sat_csv_temp = r2_dir / "10km_sat_features.csv"
     print("\nExtracting Satellite Signal & Constellation Features...")
-    try:
-        extract_satellite_features(str(spp_raw), str(sat_csv_temp))
-        df_sat = pd.read_csv(sat_csv_temp, parse_dates=["timestamp_utc"])
-    except Exception as e:
-        print(f"  [INFO] Satellite features extraction fallback: {e}")
+    df_sat = pd.DataFrame()
+
+    # Priority 1: BESTXYZA records in L5 .sol (real sat counts + position sigmas)
+    for sol_path, label in [(l5_raw, 'L5'), (b2b_raw, 'B2b')]:
+        if sol_path.exists():
+            print(f"  Trying BESTXYZA extraction from {label} .sol file...")
+            df_sat = extract_bestxyza_features(str(sol_path))
+            if not df_sat.empty:
+                print(f"  [OK] Extracted {len(df_sat)} epochs of BESTXYZA satellite features from {label}")
+                sat_csv_temp.parent.mkdir(parents=True, exist_ok=True)
+                df_sat.to_csv(sat_csv_temp, index=False)
+                df_sat = pd.read_csv(sat_csv_temp, parse_dates=["timestamp_utc"])
+                break
+
+    # Priority 2: NMEA GSV/GSA in the SPP log
+    if df_sat.empty:
+        try:
+            extract_satellite_features(str(spp_raw), str(sat_csv_temp))
+            df_sat = pd.read_csv(sat_csv_temp, parse_dates=["timestamp_utc"])
+            if df_sat.empty:
+                raise ValueError("Empty feature set from NMEA extraction")
+            print(f"  [OK] Extracted {len(df_sat)} epochs of NMEA satellite features")
+        except Exception as e:
+            print(f"  [WARN] NMEA satellite feature extraction failed: {e}")
+
+    # Priority 3: Last-resort hardcoded fallback (Stage 2 output NOT reliable)
+    if df_sat.empty:
+        print("  [WARN] No real satellite features — using hardcoded fallback defaults.")
+        print("  [WARN] Stage 2 ML output for this drive is NOT reliable without real SNR/PDOP.")
         df_sat = pd.DataFrame({
             "timestamp_utc": df_spp["timestamp_utc"],
             "snr_mean": 38.0, "snr_std": 4.0, "snr_max": 45.0,
