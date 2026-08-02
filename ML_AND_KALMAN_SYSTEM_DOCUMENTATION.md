@@ -2,6 +2,10 @@
 
 ## 1. Executive Summary
 
+> [!IMPORTANT]
+> **Official System Scope & Performance Statement:**
+> **"Stage 1 Physics Baseline achieves 0.85 – 1.89 m horizontal accuracy across 3 local calibration drives (~842 epochs); broader environmental generalization and Stage 2 ML residual corrections remain unvalidated."**
+
 This document provides a complete technical reference for the Machine Learning (ML) fusion model and Tier-1 Constant-Velocity Kalman Filter post-processing system developed for the GNSS Accuracy Project.
 
 The pipeline processes single-point positioning (**SPP**), PPP-B2B (**B2B**), and dual-frequency L5 (**L5**) streams, producing high-accuracy positioning estimates verified against Network Real-Time Kinematic (**NRTK**) ground truth across three experimental driving rounds (~848 matched epochs).
@@ -11,8 +15,8 @@ The pipeline processes single-point positioning (**SPP**), PPP-B2B (**B2B**), an
 | Stage / Method | Horizontal Mean Error (m) | Horizontal RMS Error (m) | Vertical Mean Error (m) | Key Strengths & Role |
 | :--- | :--- | :--- | :--- | :--- |
 | **Raw SPP Anchor** | ~10.89 m | ~10.95 m | ~8.45 m | Continuous anchor stream; baseline receiver fix. |
-| **Stage 1: Inverse-Variance Weighted Baseline** | **0.850 m** | **1.262 m** | 1.029 m | Physics-based ECEF fusion using per-epoch variances. Reduces horizontal error by ~92%. |
-| **Stage 2: ML Residual Fusion (XGBoost / HistGB)** | 1.007 m | 1.396 m | **0.641 m** | Predicts local ENU residuals. **Improves vertical accuracy by ~38-65%** over Stage 1. |
+| **Stage 1: Inverse-Variance Weighted Baseline** | **0.850 m** | **1.262 m** | 1.029 m | **PRODUCTION BASELINE**. Physics-based ECEF fusion using per-epoch variances. Reduces horizontal error by ~92%. |
+| **Stage 2: ML Residual Fusion (XGBoost / HistGB)** | 1.007 m | 1.396 m | **0.641 m** | **RESEARCH / EXPERIMENTAL**. Predicts local ENU residuals. Out-of-fold LODO-CV shows ML degrades overall horizontal accuracy on 2/3 rounds due to small sample size ($n=842$). |
 | **Stage 3: Constant-Velocity Kalman Filter** | **0.849 m** | **1.260 m** | **1.028 m** | Inter-epoch temporal smoothing on Stage 1. Eliminates uncorrelated temporal jitter without divergence. |
 
 ---

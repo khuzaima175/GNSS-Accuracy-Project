@@ -53,9 +53,7 @@ python build_baseline_estimate.py <spp_csv> <b2b_csv> <l5_csv> <nrtk_csv> <outpu
 import sys
 import numpy as np
 import pandas as pd
-from pyproj import Geod, Transformer
-
-GEOD = Geod(ellps="WGS84")
+from gnss_utils import horizontal_distance_m, geodetic_to_ecef, ecef_to_geodetic
 
 # Fixed fallback std-dev (meters) used ONLY when a stream has no per-epoch
 # std_x/y/z available. Based on Section 5's empirical mean horizontal error
@@ -70,25 +68,7 @@ FALLBACK_STD_M = {
 # never reports its own per-epoch precision.
 SPP_FIXED_STD_M = FALLBACK_STD_M["spp"]
 
-_to_ecef = Transformer.from_crs("EPSG:4979", "EPSG:4978", always_xy=True)
-_to_geodetic = Transformer.from_crs("EPSG:4978", "EPSG:4979", always_xy=True)
 
-
-def geodetic_to_ecef(lat, lon, height):
-    """lat/lon in decimal degrees, height in meters (ellipsoidal) -> ECEF X,Y,Z meters."""
-    x, y, z = _to_ecef.transform(lon, lat, height)
-    return x, y, z
-
-
-def ecef_to_geodetic(x, y, z):
-    """ECEF X,Y,Z meters -> lat, lon (decimal degrees), height (meters ellipsoidal)."""
-    lon, lat, height = _to_geodetic.transform(x, y, z)
-    return lat, lon, height
-
-
-def horizontal_distance_m(lat1, lon1, lat2, lon2):
-    _, _, dist = GEOD.inv(lon1, lat1, lon2, lat2)
-    return dist
 
 
 def load_full_source(path, prefix):

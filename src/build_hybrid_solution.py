@@ -37,11 +37,11 @@ import sys
 import os
 import numpy as np
 import pandas as pd
-from pyproj import Geod
+from gnss_utils import horizontal_distance_m
 
 from train_fusion_model import load_round, make_model, FEATURE_COLUMNS, HAVE_XGB
 
-GEOD = Geod(ellps="WGS84")
+
 
 # Reference numbers from README Section 5, for the final comparison table.
 # (Mean horizontal / vertical error, averaged across the published per-round
@@ -54,9 +54,6 @@ REFERENCE_ROWS = {
 }
 
 
-def horizontal_distance_m(lat1, lon1, lat2, lon2):
-    _, _, dist = GEOD.inv(lon1, lat1, lon2, lat2)
-    return dist
 
 
 def fit_predict_vertical(train_df, test_df):

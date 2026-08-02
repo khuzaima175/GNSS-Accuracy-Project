@@ -1,0 +1,15 @@
+pandas
+numpy
+pyproj
+xgboost
+scikit-learn
+joblib
+openpyxl
+osmnx
+leuvenmapmatching
+shapely
+geopandas
+scipy
+networkx
+matplotlib
+georinex

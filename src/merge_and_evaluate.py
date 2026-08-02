@@ -30,15 +30,7 @@ Output CSV columns:
 
 import sys
 import pandas as pd
-from pyproj import Geod
-
-GEOD = Geod(ellps="WGS84")
-
-
-def horizontal_distance_m(lat1, lon1, lat2, lon2):
-    """Geodesic (great-circle, WGS84-accurate) distance in meters between two points."""
-    _, _, dist = GEOD.inv(lon1, lat1, lon2, lat2)
-    return dist
+from gnss_utils import horizontal_distance_m
 
 
 def merge_and_evaluate(raw_csv, truth_csv, output_csv, tolerance_seconds=1.0, require_rtk_fixed=True):

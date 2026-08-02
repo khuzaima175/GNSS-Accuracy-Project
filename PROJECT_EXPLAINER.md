@@ -1,5 +1,12 @@
 # Complete Project Explainer: GNSS Multi-Stream Fusion & Positioning Accuracy Pipeline
 
+> [!IMPORTANT]
+> **Official System Scope & Performance Statement:**
+> **"Stage 1 Physics Baseline achieves 0.85 – 1.89 m horizontal accuracy across 3 local calibration drives (~842 epochs); broader environmental generalization and Stage 2 ML residual corrections remain unvalidated."**
+> 
+> * **Stage 1 (Physics Baseline):** Production deployment baseline.
+> * **Stage 2 ML & Gating:** Research / Experimental modules, unvalidated for production use.
+
 > Written for anyone who wants to understand what this project does, why every decision was made,
 > and how the entire system works from raw satellite signals to a final accurate position.
 
@@ -34,7 +41,7 @@ used only during experiments to measure how accurate our other signals really ar
 **The core question of this project**: Can we intelligently combine SPP + B2B + L5 to get accuracy
 that is BETTER than any single receiver alone?
 
-**Short answer**: Yes! From 10.89m error → 0.85m horizontal and 0.64m vertical.
+**Short answer**: Yes! Stage 1 Inverse-Variance Physics Fusion reduces raw SPP error from **10.89 m** down to **~0.85 m – 1.89 m** horizontal error across our 3 local calibration rounds. (Stage 2 ML residual corrections remain experimental, as out-of-fold testing on 3 rounds showed ML can overfit on small datasets).
 
 ---
 

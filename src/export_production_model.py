@@ -1,0 +1,102 @@
+"""
+export_production_model.py
+
+Trains Stage 2 residual correction models (East, North, Up) on all available 3-round benchmark data
+and exports serialized binary models (.joblib) along with model_info.json metadata under models/production_v1/.
+"""
+
+import os
+import sys
+import json
+import joblib
+import numpy as np
+import pandas as pd
+from pathlib import Path
+from pyproj import Geod
+
+# Ensure src path is in sys.path
+SRC_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = SRC_DIR.parent
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from train_fusion_model import load_round, make_model, FEATURE_COLUMNS, HAVE_XGB
+
+def main():
+    print("=== EXPORTING PRODUCTION MODEL BINARIES ===")
+    
+    base_dir = PROJECT_DIR / "data" / "processed"
+    training_files = [
+        base_dir / "Round1 1026-1035" / "round1_fusion_dataset.csv",
+        base_dir / "Round1 1026-1035" / "round1_baseline_error.csv",
+        base_dir / "Round2 1049-1057" / "round2_fusion_dataset.csv",
+        base_dir / "Round2 1049-1057" / "round2_baseline_error.csv",
+        base_dir / "Round3 1105-1111" / "round3_fusion_dataset.csv",
+        base_dir / "Round3 1105-1111" / "round3_baseline_error.csv",
+    ]
+
+    print("Loading all 3 benchmark rounds for training...")
+    rounds = {}
+    for i in range(0, 6, 2):
+        idx = i // 2 + 1
+        rounds[idx] = load_round(str(training_files[i]), str(training_files[i + 1]))
+    
+    train_df = pd.concat(rounds.values(), ignore_index=True)
+    print(f"Loaded {len(train_df)} training epochs.")
+
+    out_dir = PROJECT_DIR / "models" / "production_v1"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    X_train = train_df[FEATURE_COLUMNS].to_numpy()
+    
+    # Calculate feature bounds for out-of-distribution (OOD) confidence checks
+    feature_bounds = {}
+    for col in ["d_spp_b2b_m", "d_spp_l5_m", "d_b2b_l5_m", "dv_spp_b2b_m", "dv_spp_l5_m", "dv_b2b_l5_m", "pdop", "vdop", "speed_mps", "heading_rate_dps"]:
+        if col in train_df.columns:
+            vals = train_df[col].dropna().to_numpy()
+            if len(vals) > 0:
+                feature_bounds[col] = {
+                    "min": float(np.min(vals)),
+                    "max": float(np.max(vals)),
+                    "p99": float(np.percentile(vals, 99)),
+                    "mean": float(np.mean(vals)),
+                    "std": float(np.std(vals))
+                }
+
+    metadata = {
+        "model_version": "production_v1",
+        "backend": "XGBoost" if HAVE_XGB else "HistGradientBoostingRegressor",
+        "num_training_epochs": len(train_df),
+        "feature_columns": FEATURE_COLUMNS,
+        "primary_target": "target_up_m",
+        "status": "PRODUCTION_HYBRID",
+        "scope": "Stage 1 Physics Baseline is primary horizontal estimate; Stage 2 ML corrects vertical height; Stage 3 Kalman filter smooths trajectory.",
+        "feature_calibration_bounds": feature_bounds,
+        "saved_artifacts": {
+            "up": "stage2_up.joblib"
+        }
+    }
+
+    print(f"Training vertical (up) residual model on {len(train_df)} epochs...")
+    y_train = train_df["target_up_m"].to_numpy()
+    model = make_model()
+    if HAVE_XGB:
+        val_size = max(20, int(0.15 * len(train_df)))
+        model.fit(X_train[:-val_size], y_train[:-val_size],
+                  eval_set=[(X_train[-val_size:], y_train[-val_size:])], verbose=False)
+    else:
+        model.fit(X_train, y_train)
+    
+    artifact_path = out_dir / "stage2_up.joblib"
+    joblib.dump(model, artifact_path)
+    print(f"Saved {artifact_path}")
+
+    info_path = out_dir / "model_info.json"
+    with open(info_path, "w") as f:
+        json.dump(metadata, f, indent=2)
+    print(f"Saved {info_path}")
+
+    print("\n[SUCCESS] Production v1 vertical model binary and calibration bounds exported successfully.")
+
+if __name__ == "__main__":
+    main()

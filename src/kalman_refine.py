@@ -65,31 +65,11 @@ filter should never carry state across a gap between separate drives)
 import sys
 import numpy as np
 import pandas as pd
-from pyproj import Geod
-
-GEOD = Geod(ellps="WGS84")
-DEG_TO_M_LAT = 111_320.0
+from gnss_utils import horizontal_distance_m, latlon_to_local_enu, local_enu_to_latlon
 
 ACCEL_NOISE_STD = 2.0  # m/s^2 -- the one tunable process-noise parameter
 
 
-def horizontal_distance_m(lat1, lon1, lat2, lon2):
-    _, _, dist = GEOD.inv(lon1, lat1, lon2, lat2)
-    return dist
-
-
-def latlon_to_local_enu(lat, lon, height, ref_lat, ref_lon, ref_height):
-    north = (lat - ref_lat) * DEG_TO_M_LAT
-    east  = (lon - ref_lon) * DEG_TO_M_LAT * np.cos(np.radians(ref_lat))
-    up    = height - ref_height
-    return east, north, up
-
-
-def local_enu_to_latlon(east, north, up, ref_lat, ref_lon, ref_height):
-    lat    = ref_lat + north / DEG_TO_M_LAT
-    lon    = ref_lon + east  / (DEG_TO_M_LAT * np.cos(np.radians(ref_lat)))
-    height = ref_height + up
-    return lat, lon, height
 
 
 def kalman_filter_track(east, north, up, r_var, dt_arr):

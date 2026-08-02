@@ -63,7 +63,7 @@ python train_fusion_model.py \
 import sys
 import numpy as np
 import pandas as pd
-from pyproj import Geod
+from gnss_utils import horizontal_distance_m, latlon_to_local_enu, local_enu_to_latlon
 
 try:
     from xgboost import XGBRegressor
@@ -75,31 +75,7 @@ except ImportError:
           "HistGradientBoostingRegressor. For best results: "
           "pip install xgboost --break-system-packages")
 
-GEOD = Geod(ellps="WGS84")
-DEG_TO_M_LAT = 111_320.0  # meters per degree of latitude, WGS84 approx
 
-
-def horizontal_distance_m(lat1, lon1, lat2, lon2):
-    _, _, dist = GEOD.inv(lon1, lat1, lon2, lat2)
-    return dist
-
-
-def latlon_to_local_enu(lat, lon, height, ref_lat, ref_lon, ref_height):
-    """Local flat-tangent-plane ENU displacement (meters) of (lat,lon,height)
-    relative to (ref_lat,ref_lon,ref_height). Valid for small (meter-scale)
-    displacements -- exactly our use case (residual GNSS errors)."""
-    north = (lat - ref_lat) * DEG_TO_M_LAT
-    east = (lon - ref_lon) * DEG_TO_M_LAT * np.cos(np.radians(ref_lat))
-    up = height - ref_height
-    return east, north, up
-
-
-def local_enu_to_latlon(east, north, up, ref_lat, ref_lon, ref_height):
-    """Inverse of latlon_to_local_enu."""
-    lat = ref_lat + north / DEG_TO_M_LAT
-    lon = ref_lon + east / (DEG_TO_M_LAT * np.cos(np.radians(ref_lat)))
-    height = ref_height + up
-    return lat, lon, height
 
 
 FEATURE_COLUMNS = [
@@ -164,9 +140,11 @@ def make_model():
             colsample_bytree=0.8,
             early_stopping_rounds=20,
             eval_metric="rmse",
+            random_state=42,
+            n_jobs=1,
         )
     else:
-        return HistGradientBoostingRegressor(max_depth=3, max_iter=200, l2_regularization=2.0)
+        return HistGradientBoostingRegressor(max_depth=3, max_iter=200, l2_regularization=2.0, random_state=42)
 
 
 def fit_predict(train_df, test_df, target_col):

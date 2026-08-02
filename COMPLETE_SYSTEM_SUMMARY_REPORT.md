@@ -4,9 +4,13 @@
 
 ## 1. Executive Summary
 
+> [!IMPORTANT]
+> **Official System Scope & Performance Statement:**
+> **"Stage 1 Physics Baseline achieves 0.85 – 1.89 m horizontal accuracy across 3 local calibration drives (~842 epochs); broader environmental generalization and Stage 2 ML residual corrections remain unvalidated."**
+
 This report provides a complete, self-contained reference summarizing the architecture, data pipeline, feature engineering, mathematical derivations, machine learning residual model (XGBoost), Tier-1 Constant-Velocity Kalman Filter, and empirical results for the **GNSS Accuracy Project**.
 
-The system integrates multi-receiver correction streams — Single Point Positioning (**SPP**), BeiDou PPP-B2b (**B2B**), and dual-frequency L5 (**L5**) — benchmarked against Network Real-Time Kinematic (**NRTK**) ground truth across three driving rounds (~848 synchronized 1 Hz epochs).
+The system integrates multi-receiver correction streams — Single Point Positioning (**SPP**), BeiDou PPP-B2b (**B2B**), and dual-frequency L5 (**L5**) — benchmarked against Network Real-Time Kinematic (**NRTK**) ground truth across three driving rounds (~848 synchronized 1 Hz epochs). Stage 1 Inverse-Variance Physics Baseline is designated for production deployment (~0.85 m – 1.89 m horizontal accuracy), while Stage 2 ML residual correction is maintained as a research module pending validation on larger, multi-environment datasets.
 
 ---
 

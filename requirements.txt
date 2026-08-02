@@ -1,5 +1,9 @@
 pandas
+numpy
 pyproj
+xgboost
+scikit-learn
+joblib
 openpyxl
 osmnx
 leuvenmapmatching

@@ -96,25 +96,7 @@ from pathlib import Path
 import sys
 import numpy as np
 import pandas as pd
-from pyproj import Geod
-
-GEOD = Geod(ellps="WGS84")
-
-
-def horizontal_distance_m(lat1, lon1, lat2, lon2):
-    """Geodesic (WGS84) horizontal distance in meters. Same method used
-    throughout the project (merge_and_evaluate.py) for consistency."""
-    _, _, dist = GEOD.inv(lon1, lat1, lon2, lat2)
-    return dist
-
-
-def bearing_deg(lat1, lon1, lat2, lon2):
-    """Initial bearing (heading) in degrees, 0-360, from point 1 to point 2.
-    Uses pyproj's geodesic inverse, which already returns forward azimuth
-    (fwd_az) - more accurate than a hand-rolled spherical formula and
-    consistent with the distance calculation above."""
-    fwd_az, _, _ = GEOD.inv(lon1, lat1, lon2, lat2)
-    return (fwd_az + 360) % 360
+from gnss_utils import horizontal_distance_m, bearing_deg
 
 
 def load_source(path, prefix):
