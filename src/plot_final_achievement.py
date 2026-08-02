@@ -15,18 +15,92 @@ import matplotlib.patches as mpatches
 
 os.makedirs("results", exist_ok=True)
 
-# ── Data from the report (RMS values) ─────────────────────────────────────────
+# ── Dynamically compute metrics from benchmark data ───────────────────────────
+import sys
+import pandas as pd
+SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+if SRC_DIR not in sys.path:
+    sys.path.insert(0, SRC_DIR)
+
+from train_fusion_model import load_round, make_model, FEATURE_COLUMNS, HAVE_XGB
+from predict_new_drives import run_pipeline_inference
+from pyproj import Geod
+
+GEOD = Geod(ellps="WGS84")
+
+def h_dist(lat1, lon1, lat2, lon2):
+    _, _, dist = GEOD.inv(lon1, lat1, lon2, lat2)
+    return dist
+
+base_dir = os.path.join(SRC_DIR, "..", "data", "processed")
+files = [
+    (os.path.join(base_dir, "Round1 1026-1035", "round1_fusion_dataset.csv"), os.path.join(base_dir, "Round1 1026-1035", "round1_baseline_error.csv")),
+    (os.path.join(base_dir, "Round2 1049-1057", "round2_fusion_dataset.csv"), os.path.join(base_dir, "Round2 1049-1057", "round2_baseline_error.csv")),
+    (os.path.join(base_dir, "Round3 1105-1111", "round3_fusion_dataset.csv"), os.path.join(base_dir, "Round3 1105-1111", "round3_baseline_error.csv")),
+]
+
+rounds = {i+1: load_round(files[i][0], files[i][1]) for i in range(3)}
+
+spp_h, spp_v, spp_3d = [], [], []
+l5_h, l5_v, l5_3d = [], [], []
+stg1_h, stg1_v, stg1_3d = [], [], []
+stg2_v = []
+kal_h, kal_v, kal_3d = [], [], []
+
+for idx in sorted(rounds.keys()):
+    train_df = pd.concat([rounds[i] for i in rounds if i != idx], ignore_index=True)
+    test_df = rounds[idx].copy()
+    
+    X_train = train_df[FEATURE_COLUMNS].to_numpy()
+    y_train = train_df["target_up_m"].to_numpy()
+    model = make_model()
+    val_size = max(20, int(0.15 * len(train_df)))
+    model.fit(X_train[:-val_size], y_train[:-val_size], eval_set=[(X_train[-val_size:], y_train[-val_size:])], verbose=False)
+    
+    feature_bounds = {}
+    for col in ["d_spp_b2b_m", "d_spp_l5_m", "d_b2b_l5_m", "pdop", "vdop", "speed_mps"]:
+        if col in train_df.columns:
+            vals = train_df[col].dropna().to_numpy()
+            feature_bounds[col] = {"min": float(np.min(vals)), "max": float(np.max(vals)), "p99": float(np.percentile(vals, 99))}
+            
+    metadata = {"feature_calibration_bounds": feature_bounds}
+    out_df = run_pipeline_inference(test_df, model, metadata)
+    
+    sh = out_df.apply(lambda r: h_dist(r.spp_lat, r.spp_lon, r.truth_lat, r.truth_lon), axis=1).to_numpy()
+    sv = (out_df["spp_height"] - out_df["truth_height"]).abs().to_numpy()
+    s3 = np.sqrt(sh**2 + sv**2)
+    
+    lh = out_df.apply(lambda r: h_dist(r.l5_lat, r.l5_lon, r.truth_lat, r.truth_lon), axis=1).to_numpy()
+    lv = (out_df["l5_height"] - out_df["truth_height"]).abs().to_numpy()
+    l3 = np.sqrt(lh**2 + lv**2)
+    
+    p1h = out_df.apply(lambda r: h_dist(r.weighted_lat, r.weighted_lon, r.truth_lat, r.truth_lon), axis=1).to_numpy()
+    p1v = (out_df["weighted_height"] - out_df["truth_height"]).abs().to_numpy()
+    p13 = np.sqrt(p1h**2 + p1v**2)
+    
+    p2v = (out_df["corrected_height"] - out_df["truth_height"]).abs().to_numpy()
+    
+    kh = out_df.apply(lambda r: h_dist(r.kalman_lat, r.kalman_lon, r.truth_lat, r.truth_lon), axis=1).to_numpy()
+    kv = (out_df["kalman_height"] - out_df["truth_height"]).abs().to_numpy()
+    k3 = np.sqrt(kh**2 + kv**2)
+    
+    spp_h.extend(sh); spp_v.extend(sv); spp_3d.extend(s3)
+    l5_h.extend(lh); l5_v.extend(lv); l5_3d.extend(l3)
+    stg1_h.extend(p1h); stg1_v.extend(p1v); stg1_3d.extend(p13)
+    stg2_v.extend(p2v)
+    kal_h.extend(kh); kal_v.extend(kv); kal_3d.extend(k3)
+
 methods = [
     "Raw SPP\n(Standard GPS)",
     "Best Single\nStream (L5)",
     "Stage 1\nPhysics Fusion",
     "Stage 2\nML Vertical",
-    "Final Hybrid\nModel (Best)",
+    "Final Hybrid\nModel (Stage 1-3)",
 ]
 
-horiz = [10.890, 0.920, 0.850, 1.007, 0.850]
-vert  = [ 8.450, 1.450, 1.029, 0.641, 0.641]
-d3    = [13.780, 1.710, 1.465, 1.194, 1.180]
+horiz = [np.mean(spp_h), np.mean(l5_h), np.mean(stg1_h), np.mean(stg1_h), np.mean(kal_h)]
+vert  = [np.mean(spp_v), np.mean(l5_v), np.mean(stg1_v), np.mean(stg2_v), np.mean(kal_v)]
+d3    = [np.mean(spp_3d), np.mean(l5_3d), np.mean(stg1_3d), np.sqrt(np.mean(stg1_h)**2 + np.mean(stg2_v)**2), np.mean(kal_3d)]
 
 # Highlight colors — grey out intermediate, pop the final
 bar_alpha   = [0.45, 0.55, 0.65, 0.65, 1.00]
