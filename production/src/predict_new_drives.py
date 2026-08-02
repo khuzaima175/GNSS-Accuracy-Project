@@ -248,13 +248,25 @@ def check_feature_confidence(df, metadata):
     
     for col, stats in bounds.items():
         if col in df.columns:
-            p99 = stats.get("p99", np.inf)
+            p99 = stats.get("p99", stats.get("max", np.inf))
             max_val = stats.get("max", np.inf)
-            # Threshold: 1.5x p99 or 1.25x max
+            p01 = stats.get("p01", stats.get("min", -np.inf))
+            min_val = stats.get("min", -np.inf)
+            
+            # Upper limit threshold (1.5x p99 or 1.25x max): Allows 20-50% statistical headroom
+            # above observed training extremes before flagging anomalous noise/spikes.
             upper_limit = max(p99 * 1.5, max_val * 1.25)
             
+            # Lower limit threshold for position/height features: Allows up to 20-25% lower physical
+            # elevation variance (min * 0.8 / p01 * 0.75) while flagging severe domain shifts
+            # (e.g. low-elevation 1.7-4.9m drives vs 6.1-13.1m training altitude range).
+            if "height" in col or "lat" in col or "lon" in col:
+                lower_limit = min(p01 * 0.75, min_val * 0.8)
+            else:
+                lower_limit = -np.inf
+            
             vals = df[col].to_numpy()
-            oof_mask = vals > upper_limit
+            oof_mask = (vals > upper_limit) | (vals < lower_limit)
             low_confidence = low_confidence | oof_mask
             
     return low_confidence

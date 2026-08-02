@@ -55,7 +55,45 @@ production/
 └── models/
     └── production_v1/
         ├── stage2_up.joblib       # Pre-trained vertical residual ML model binary
-        └── model_info.json        # Calibration bounds & feature metadata
+        └── model_info.json        # Production metadata & 32-feature bounds registry
+```
+
+---
+
+## 🔄 Model Retraining & Calibration Guide (How to Retrain on New Data)
+
+If you acquire new GNSS drive data with NRTK ground truth (e.g. from new geographic regions, dense urban environments, or new receiver hardware) and want to retrain the Stage 2 XGBoost model and regenerate calibration bounds:
+
+### Step 1: Prepare Labeled Benchmark Datasets
+Parse raw logs and create synchronized fusion feature matrices and baseline error CSVs for each new training round:
+```bash
+python production/src/build_fusion_dataset.py <spp.csv> <b2b.csv> <l5.csv> <nrtk.csv> <output_fusion.csv>
+python production/src/build_baseline_estimate.py <spp.csv> <b2b.csv> <l5.csv> <nrtk.csv> <output_baseline.csv>
+```
+
+### Step 2: Evaluate Out-of-Sample Retraining Performance (LODO-CV)
+Run Leave-One-Drive-Out (LODO-CV) cross-validation across all training rounds to evaluate out-of-sample vertical error:
+```bash
+python production/src/train_fusion_model.py \
+    round1_fusion.csv round1_baseline.csv \
+    round2_fusion.csv round2_baseline.csv \
+    round3_fusion.csv round3_baseline.csv
+```
+
+### Step 3: Export Retrained Model Weights & Updated Calibration Bounds
+Train the final XGBoost vertical model on all available training epochs, compute 1st and 99th percentile calibration limits (including absolute height features `spp_height`, `b2b_height`, `l5_height`, `weighted_height`), and export serialized production artifacts:
+```bash
+python production/src/export_production_model.py
+```
+This script automatically generates and updates:
+- `production/models/production_v1/stage2_up.joblib` (Pre-trained XGBoost vertical model binary)
+- `production/models/production_v1/model_info.json` (32-feature metadata registry & OOD bounds)
+
+### Step 4: Verify Bit-Exact Serialization & Hash Consistency
+Run the automated verification suite to confirm model determinism:
+```bash
+python verification/verify_step2_pretrained_vs_retrained.py
+python verification/verify_step3_lodo_cv.py
 ```
 
 ---
@@ -69,7 +107,7 @@ production/
 - **Functionality:** Adds `production/` and `production/src/` to `sys.path` and delegates command-line argument processing to `predict_new_drives.main()`.
 
 #### `production/requirements.txt`
-- **Role:** Dependencies required for standalone execution (`pandas`, `pyproj`, `scipy`, `xgboost`, `scikit-learn`, `joblib`, `openpyxl`, `osmnx`, `shapely`, `geopandas`, `georinex`).
+- **Role:** Dependencies required for standalone execution (`pandas`, `pyproj`, `scipy`, `xgboost`, `scikit-learn`, `joblib`, `openpyxl`, `osmnx`, `shapely`, `geopandas`).
 
 #### `production/README.md`
 - **Role:** Comprehensive operational manual and system documentation.
@@ -93,7 +131,7 @@ production/
 
 #### `production/src/extract_satellite_features.py`
 - **Role:** Satellite signal quality & geometry feature extractor.
-- **Functionality:** Extracts 8 per-epoch features (`snr_mean`, `snr_std`, `snr_max`, `num_low_elev_sats`, `num_high_snr_sats`, `pdop`, `sat_hdop`, `vdop`) from NMEA (`$GPGSV`/`$GPGSA`) or NovAtel `BESTXYZA` logs.
+- **Functionality:** Extracts 7 per-epoch features (`snr_mean`, `snr_std`, `snr_max`, `num_low_elev_sats`, `num_high_snr_sats`, `pdop`, `vdop`) from NMEA (`$GPGSV`/`$GPGSA`) or NovAtel `BESTXYZA` logs.
 
 #### `production/src/parse_gnss_log.py`
 - **Role:** Multi-format raw solution log parser.
@@ -104,11 +142,11 @@ production/
 - **Functionality:** Filters position and velocity in a local East-North-Up (ENU) tangent plane using a 6-state constant-velocity model ($\mathbf{x} = [e, n, u, v_e, v_n, v_u]^T$), eliminating position jitter and high-frequency noise.
 
 #### `production/src/export_production_model.py`
-- **Role:** Model serialization utility.
-- **Functionality:** Trains XGBoost residual model on all 842 benchmark training epochs, computes 99th-percentile feature calibration bounds, and exports `stage2_up.joblib` and `model_info.json`.
+- **Role:** Maintenance tooling for model serialization & calibration bounds generation (not invoked at inference runtime).
+- **Functionality:** Trains XGBoost residual model on all benchmark training epochs, computes 99th-percentile feature calibration bounds, and exports `stage2_up.joblib` and `model_info.json`.
 
 #### `production/src/train_fusion_model.py`
-- **Role:** ML feature definition and LODO cross-validation engine.
+- **Role:** Maintenance tooling for ML feature definition and LODO cross-validation (manual retraining workflow, not automated in CI/CD).
 - **Functionality:** Contains the 32-feature matrix layout, local ENU target residual conversions, and Leave-One-Round-Out cross-validation routines.
 
 ---
@@ -122,14 +160,14 @@ production/
 
 #### `production/models/production_v1/model_info.json`
 - **Role:** Production metadata and feature calibration bounds registry.
-- **Functionality:** Stores model version (`production_v1`), backend (`XGBoost`), 32 feature column schema, and per-feature min/max/p99 statistics used by the OOD confidence gate.
+- **Functionality:** Stores model version (`production_v1`), backend (`XGBoost`), 32 feature column schema, and per-feature calibration statistics (including lower/upper limits for absolute heights `spp_height`, `b2b_height`, `l5_height`, `weighted_height`) used by the OOD confidence gate.
 
 ---
 
 ## 🏛️ 3-Stage Hybrid Architecture Summary
 
 1. **Stage 1 (Physics Inverse-Variance Baseline):** Blends SPP, PPP-B2b, and L5 coordinates in 3D ECEF space using receiver variance weights ($w = 1/\sigma^2$). Handles horizontal positioning $(Lat, Lon)$ with **1.265 m overall RMS accuracy**.
-2. **Stage 2 (Pre-Trained ML Vertical Residual Model):** Applies pre-trained XGBoost vertical residual model (`stage2_up.joblib`) to correct vertical height errors, reducing overall vertical RMS from **1.686 m down to 1.326 m** (~21.4% improvement).
+2. **Stage 2 (Pre-Trained ML Vertical Residual Model):** Applies pre-trained XGBoost vertical residual model (`stage2_up.joblib`) to correct vertical height errors. (Raw ungated LODO-CV vertical RMS improves from 1.686 m to 1.326 m; LODO-CV out-of-sample vertical mean error is 0.698 m).
 3. **Stage 3 (Constant-Velocity Kalman Filtering):** Filters the hybrid trajectory with a 6-state Kalman tracking filter to eliminate high-frequency position jitter.
 
 ---
@@ -154,4 +192,5 @@ All production model binaries and pipeline routines are empirically verified for
 - **Model Binary MD5:** `13af4217b2b95c2230558d6b921d9ebd`
 - **Inference Output Trajectory SHA-256:** `72a7becadf027314df822655cec535fa95d801a98b793398f542aacc83bcdde1`
 - **LODO CV Pooled Horizontal RMS:** Stage 1 Physics: `1.265 m`
-- **LODO CV Pooled Vertical RMS:** Stage 1 Physics: `1.686 m` $\rightarrow$ Stage 2 ML: `1.326 m`
+- **LODO CV Pooled Vertical RMS (Raw Model):** Stage 1 Physics: `1.686 m` $\rightarrow$ Stage 2 ML (Ungated): `1.326 m`
+- **LODO CV Out-of-Sample Vertical Mean Error:** `0.698 m`

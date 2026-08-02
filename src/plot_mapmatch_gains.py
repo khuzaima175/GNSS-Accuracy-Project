@@ -149,24 +149,51 @@ def plot_trajectory_sample(rounds_data, out_path="results/mapmatch_trajectory_co
     if not rounds:
         return
 
-    r = rounds[0]
-    df = rounds_data[r].iloc[50:150] # Sample slice
+    # 1. Individual plots for each round (Round 1, Round 2, Round 3)
+    for r in rounds:
+        df = rounds_data[r]
+        
+        fig, ax = plt.subplots(figsize=(10, 7))
+        ax.plot(df["truth_lon"], df["truth_lat"], 'k--', linewidth=2, label="NRTK Ground Truth", zorder=5)
+        ax.plot(df["weighted_lon"], df["weighted_lat"], 'o-', color=COLOURS["baseline"], alpha=0.5, markersize=3, label="Weighted Baseline (Raw Jitter)", zorder=3)
+        ax.plot(df["mapmatched_lon"], df["mapmatched_lat"], 's-', color=COLOURS["mapmatched"], linewidth=2, markersize=4, label="Map-Matched Trajectory", zorder=4)
 
-    fig, ax = plt.subplots(figsize=(10, 7))
+        ax.set_xlabel("Longitude (deg)")
+        ax.set_ylabel("Latitude (deg)")
+        ax.set_title(f"Full Trajectory Map-Matching Comparison (Round {r} - {len(df)} Epochs)", fontweight="bold")
+        ax.legend(framealpha=0.9)
+        
+        r_out_path = f"results/mapmatch_trajectory_comparison_round{r}.png"
+        os.makedirs(os.path.dirname(r_out_path), exist_ok=True)
+        fig.savefig(r_out_path, dpi=150)
+        plt.close(fig)
+        print(f"Saved Round {r} full trajectory plot to {r_out_path}")
 
-    ax.plot(df["truth_lon"], df["truth_lat"], 'k--', linewidth=2, label="NRTK Ground Truth", zorder=5)
-    ax.plot(df["weighted_lon"], df["weighted_lat"], 'o-', color=COLOURS["baseline"], alpha=0.6, markersize=3, label="Weighted Baseline (Raw Jitter)", zorder=3)
-    ax.plot(df["mapmatched_lon"], df["mapmatched_lat"], 's-', color=COLOURS["mapmatched"], linewidth=2, markersize=4, label="Map-Matched Trajectory", zorder=4)
+    # 2. Combined multi-panel figure for all available rounds
+    fig, axes = plt.subplots(1, len(rounds), figsize=(6 * len(rounds), 6))
+    if len(rounds) == 1:
+        axes = [axes]
 
-    ax.set_xlabel("Longitude (deg)")
-    ax.set_ylabel("Latitude (deg)")
-    ax.set_title(f"Trajectory Map-Matching Comparison (Round {r} Sample)", fontweight="bold")
-    ax.legend(framealpha=0.9)
-    
+    for idx, r in enumerate(rounds):
+        ax = axes[idx]
+        df = rounds_data[r]
+
+        ax.plot(df["truth_lon"], df["truth_lat"], 'k--', linewidth=1.5, label="NRTK Ground Truth", zorder=5)
+        ax.plot(df["weighted_lon"], df["weighted_lat"], 'o-', color=COLOURS["baseline"], alpha=0.5, markersize=2, label="Weighted Baseline", zorder=3)
+        ax.plot(df["mapmatched_lon"], df["mapmatched_lat"], 's-', color=COLOURS["mapmatched"], linewidth=1.5, markersize=3, label="Map-Matched", zorder=4)
+
+        ax.set_xlabel("Longitude (deg)")
+        ax.set_ylabel("Latitude (deg)")
+        ax.set_title(f"Round {r} ({len(df)} Epochs)", fontweight="bold")
+        ax.legend(framealpha=0.9, fontsize=9)
+
+    fig.suptitle("Full Trajectory Map-Matching Comparison Across NRTK Calibration Rounds", fontsize=14, fontweight="bold")
+    plt.tight_layout()
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
-    print(f"Saved trajectory sample plot to {out_path}")
+    print(f"Saved combined full trajectory plot to {out_path}")
+
 
 
 def main():
@@ -178,3 +205,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

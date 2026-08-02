@@ -12,4 +12,3 @@ geopandas
 scipy
 networkx
 matplotlib
-georinex

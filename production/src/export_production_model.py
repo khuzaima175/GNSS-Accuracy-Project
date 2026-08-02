@@ -16,7 +16,7 @@ from pyproj import Geod
 
 # Ensure src path is in sys.path
 SRC_DIR = Path(__file__).resolve().parent
-PROJECT_DIR = SRC_DIR.parent
+PROJECT_DIR = SRC_DIR.parent if (SRC_DIR.parent / "data").exists() else SRC_DIR.parent.parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
@@ -51,13 +51,20 @@ def main():
     
     # Calculate feature bounds for out-of-distribution (OOD) confidence checks
     feature_bounds = {}
-    for col in ["d_spp_b2b_m", "d_spp_l5_m", "d_b2b_l5_m", "dv_spp_b2b_m", "dv_spp_l5_m", "dv_b2b_l5_m", "pdop", "vdop", "speed_mps", "heading_rate_dps"]:
+    bound_cols = [
+        "d_spp_b2b_m", "d_spp_l5_m", "d_b2b_l5_m",
+        "dv_spp_b2b_m", "dv_spp_l5_m", "dv_b2b_l5_m",
+        "pdop", "vdop", "speed_mps", "heading_rate_dps",
+        "spp_height", "b2b_height", "l5_height", "weighted_height"
+    ]
+    for col in bound_cols:
         if col in train_df.columns:
             vals = train_df[col].dropna().to_numpy()
             if len(vals) > 0:
                 feature_bounds[col] = {
                     "min": float(np.min(vals)),
                     "max": float(np.max(vals)),
+                    "p01": float(np.percentile(vals, 1)),
                     "p99": float(np.percentile(vals, 99)),
                     "mean": float(np.mean(vals)),
                     "std": float(np.std(vals))
@@ -87,14 +94,19 @@ def main():
     else:
         model.fit(X_train, y_train)
     
-    artifact_path = out_dir / "stage2_up.joblib"
-    joblib.dump(model, artifact_path)
-    print(f"Saved {artifact_path}")
-
-    info_path = out_dir / "model_info.json"
-    with open(info_path, "w") as f:
-        json.dump(metadata, f, indent=2)
-    print(f"Saved {info_path}")
+    out_dirs = [
+        PROJECT_DIR / "production" / "models" / "production_v1",
+        PROJECT_DIR / "models" / "production_v1"
+    ]
+    for od in out_dirs:
+        od.mkdir(parents=True, exist_ok=True)
+        art_path = od / "stage2_up.joblib"
+        inf_path = od / "model_info.json"
+        joblib.dump(model, art_path)
+        with open(inf_path, "w") as f:
+            json.dump(metadata, f, indent=2)
+        print(f"Saved {art_path}")
+        print(f"Saved {inf_path}")
 
     print("\n[SUCCESS] Production v1 vertical model binary and calibration bounds exported successfully.")
 

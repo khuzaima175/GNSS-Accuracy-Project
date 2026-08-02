@@ -1,6 +1,5 @@
 # Raw and processed data - never commit
-data/raw/
-data/processed/
+data/
 *.csv
 *.xlsx
 *.gps
@@ -11,6 +10,17 @@ data/processed/
 *.tar.gz
 *.net
 *.sbas
+
+# Archives and build artifacts
+*.zip
+*.7z
+*.rar
+*.gz
+
+# Logs & temporary cache
+*.log
+cache/
+.pytest_cache/
 
 # 10 KM test drive directory — exclude raw logs and data, keep charts only
 10 KM/**/*.csv
@@ -28,4 +38,4 @@ __pycache__/
 .ipynb_checkpoints/
 venv/
 .env
-cache/
+
