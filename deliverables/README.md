@@ -8,10 +8,10 @@ This directory contains the official deliverable package, production software bi
 
 ### 📦 1. Production Packages & Source Archives
 
-| File Name | File Type | Size | Description |
-| :--- | :--- | :---: | :--- |
-| **[GNSS_Production_Tool_v1.0.zip](file:///g:/GNSS-Accuracy-Project/deliverables/GNSS_Production_Tool_v1.0.zip)** | Zip Archive | `0.13 MB` | **Standalone Production Deployment Package**. Contains `run_pipeline.py`, core execution modules, pre-trained `stage2_up.joblib` XGBoost model binary, `model_info.json` calibration metadata, 6-state Kalman filter, inference CLI, and `requirements.txt`. |
-| **[GNSS_Full_Project_Archive.zip](file:///g:/GNSS-Accuracy-Project/deliverables/GNSS_Full_Project_Archive.zip)** | Zip Archive | `22.85 MB` | **Complete Full Project Source Archive**. Includes all raw/processed datasets (2,493 epochs across 5 drives), research scripts (`src/`), verification suites, trained models, visual maps, and system documentation. |
+| File Name | File Type | Description |
+| :--- | :--- | :--- |
+| **[production/](file:///g:/Important%20Projects/GNSS-Accuracy-Project/production/)** | Standalone Package | **Standalone Production Deployment Package**. Contains `run_pipeline.py`, core execution modules, pre-trained `stage2_up.joblib` model binary (SHA-256: `317002e39ae9...`), `model_info.json` calibration metadata, 6-state Kalman filter, RTS backward smoother, RAIM gating, inference CLI, and `requirements.txt`. |
+| **[verification/](file:///g:/Important%20Projects/GNSS-Accuracy-Project/verification/)** | Test Suite | **Gold-Standard Verification Harness**. Contains `verify_step3_lodo_cv.py` (LODO-CV engine supporting `--model xgboost` and `--model lightgbm`), `verify_step4_determinism.py`, and `verify_step2_pretrained_vs_retrained.py`. |
 
 ---
 
@@ -19,9 +19,9 @@ This directory contains the official deliverable package, production software bi
 
 | File Name | Description |
 | :--- | :--- |
-| **[gnss_multi_stream_fusion_report.pdf](file:///g:/GNSS-Accuracy-Project/deliverables/gnss_multi_stream_fusion_report.pdf)** | Official PDF System Performance Report. |
-| **[README.md](file:///g:/GNSS-Accuracy-Project/README.md)** | Root project documentation, system architecture, dataset verification, and script reference table. |
-| **[PROJECT_EXPLAINER.md](file:///g:/GNSS-Accuracy-Project/PROJECT_EXPLAINER.md)** | Comprehensive 11-part technical guide explaining every stage from raw satellite logs to final 3D position estimates. |
+| **[README.md](file:///g:/Important%20Projects/GNSS-Accuracy-Project/README.md)** | Root project documentation, system architecture, dataset verification, and script reference table. |
+| **[production/README.md](file:///g:/Important%20Projects/GNSS-Accuracy-Project/production/README.md)** | Dedicated manual for the standalone production deployment package and CLI runner. |
+| **[MASTER_PROJECT_COMPREHENSIVE_REPORT.md](file:///g:/Important%20Projects/GNSS-Accuracy-Project/MASTER_PROJECT_COMPREHENSIVE_REPORT.md)** | Complete comprehensive technical design report. |
 
 ---
 
@@ -29,10 +29,9 @@ This directory contains the official deliverable package, production software bi
 
 | File Name | Records / Scope | Description |
 | :--- | :---: | :--- |
-| **[all_epochs_master_trajectory.csv](file:///g:/GNSS-Accuracy-Project/deliverables/all_epochs_master_trajectory.csv)** | `2,493` Epochs | Combined master trajectory CSV containing epoch-by-epoch lat/lon/height positions for SPP, PPP-B2b, L5, Stage 1, Stage 2, Stage 3, and Ground Truth across all 5 drives. |
-| **[compact_positioning_10km_drives.csv](file:///g:/GNSS-Accuracy-Project/deliverables/compact_positioning_10km_drives.csv)** | `1,651` Epochs | Presentation table formatting 3D position strings `"Latitude, Longitude (Height_m)"` for the unlabeled 10 KM testing drives. |
-| **[compact_accuracy_error_comparison.csv](file:///g:/GNSS-Accuracy-Project/deliverables/compact_accuracy_error_comparison.csv)** | `842` Epochs | Epoch-by-epoch metric horizontal/vertical error comparison vs NRTK ground truth for benchmark calibration rounds. |
-| **[summary_table.csv](file:///g:/GNSS-Accuracy-Project/deliverables/summary_table.csv)** | Summary Matrix | Executive metric table summarizing Mean, Median, RMS, Std, Max, and P95 horizontal/vertical errors. |
+| **[all_epochs_master_trajectory.csv](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/all_epochs_master_trajectory.csv)** | `2,493` Epochs | Combined master trajectory CSV containing epoch-by-epoch lat/lon/height positions across all 5 drives. |
+| **[compact_positioning_10km_drives.csv](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/compact_positioning_10km_drives.csv)** | `1,651` Epochs | Presentation table formatting 3D position strings `"Latitude, Longitude (Height_m)"` for the unlabeled 10 KM testing drives. |
+| **[benchmark_ground_truth_comparison.csv](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/benchmark_ground_truth_comparison.csv)** | `842` Epochs | Epoch-by-epoch metric horizontal/vertical error comparison vs NovAtel NRTK ground truth for benchmark calibration rounds. |
 
 ---
 
@@ -40,17 +39,14 @@ This directory contains the official deliverable package, production software bi
 
 | File Name | Description |
 | :--- | :--- |
-| **[mapmatch_trajectory_comparison.png](file:///g:/GNSS-Accuracy-Project/deliverables/mapmatch_trajectory_comparison.png)** | Multi-panel NRTK ground-truth benchmark trajectory snapping map across Rounds 1, 2, and 3. |
-| **[mapmatch_gains.png](file:///g:/GNSS-Accuracy-Project/deliverables/mapmatch_gains.png)** | Horizontal RMS & Median error reduction bar charts showing HMM map-matching performance. |
-| **[10km_combined_trajectories.png](file:///g:/GNSS-Accuracy-Project/deliverables/10km_combined_trajectories.png)** | 1:1 scale geographical & local ENU metric (East vs North meters) trajectory maps for the unlabeled 10 KM test drives. |
-| **[10km_round1_trajectory.png](file:///g:/GNSS-Accuracy-Project/deliverables/10km_round1_trajectory.png)** | 10 KM Round 1 model reading trajectory map with Start `*` and End `X` markers. |
-| **[10km_round2_trajectory.png](file:///g:/GNSS-Accuracy-Project/deliverables/10km_round2_trajectory.png)** | 10 KM Round 2 model reading trajectory map with Start `*` and End `X` markers. |
-| **[FINAL_achievement_bar.png](file:///g:/GNSS-Accuracy-Project/deliverables/FINAL_achievement_bar.png)** | Overall pipeline performance achievement summary bar chart. |
-| **[fusion_performance_comparison.png](file:///g:/GNSS-Accuracy-Project/deliverables/fusion_performance_comparison.png)** | Multi-stream error comparison chart (SPP vs B2B vs L5 vs Stage 1 vs Stage 2 vs Stage 3). |
-| **[part5_final_benchmark_summary.png](file:///g:/GNSS-Accuracy-Project/deliverables/part5_final_benchmark_summary.png)** | Consolidated 3D error comparison chart across all calibration rounds. |
-| **[10km_round1_rms_bar_chart.png](file:///g:/GNSS-Accuracy-Project/deliverables/10km_round1_rms_bar_chart.png)** | 10 KM Round 1 inter-stream geodesic agreement bar chart. |
-| **[10km_round2_rms_bar_chart.png](file:///g:/GNSS-Accuracy-Project/deliverables/10km_round2_rms_bar_chart.png)** | 10 KM Round 2 inter-stream geodesic agreement bar chart. |
-| **[10km_both_rounds_combined_comparison.png](file:///g:/GNSS-Accuracy-Project/deliverables/10km_both_rounds_combined_comparison.png)** | Combined inter-stream agreement summary for both 10 KM test drives. |
+| **[20km_combined_rts_trajectories.png](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/20km_combined_rts_trajectories.png)** | High-resolution combined trajectory map of 10 KM Round 1 + Round 2 (~20 KM total path). |
+| **[rts_smoother_comparison.png](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/rts_smoother_comparison.png)** | Rauch-Tung-Striebel (RTS) forward-backward trajectory smoothing diagnostic figure. |
+| **[rts_trajectory_zoom_comparison.png](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/rts_trajectory_zoom_comparison.png)** | Zoomed 90-degree corner comparison showing elimination of turning phase lag. |
+| **[tunnel_stress_test_analysis.png](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/tunnel_stress_test_analysis.png)** | 100% GNSS blackout dead-reckoning drift analysis across 5s, 15s, 30s, and 60s tunnels. |
+| **[stress_test_partial_outage_analysis.png](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/stress_test_partial_outage_analysis.png)** | Multi-stream signal dropout analysis across individual GNSS stream losses. |
+| **[raim_gating_analysis.png](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/raim_gating_analysis.png)** | Chi-Square ($\chi^2$) Normalized Innovation Squared (NIS) anomaly rejection distribution. |
+| **[imm_filter_analysis.png](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/imm_filter_analysis.png)** | Interacting Multiple Model (IMM) 3-model kinematic probability switching diagnostics. |
+| **[nhc_zupt_analysis.png](file:///g:/Important%20Projects/GNSS-Accuracy-Project/results/nhc_zupt_analysis.png)** | Non-Holonomic Constraints lateral non-slip and ZUPT stationary locking error reduction. |
 
 ---
 
@@ -58,23 +54,24 @@ This directory contains the official deliverable package, production software bi
 
 To process new GNSS test drive folders using the pre-built standalone production package:
 
-1. **Extract `GNSS_Production_Tool_v1.0.zip`** to any directory.
-2. **Install Python dependencies**:
+1. **Install Python dependencies**:
    ```bash
    pip install -r production/requirements.txt
    ```
-3. **Run automated inference on a drive folder**:
+2. **Run automated inference on a drive folder**:
    ```bash
    python production/run_pipeline.py "path/to/drive_folder"
    ```
-4. **Output Location**:
+3. **Output Location**:
    The output clean CSV will be created inside the target drive folder as:
    `<drive_folder>/final_corrected_trajectory.csv`
 
 ---
 
-## 📈 System Key Performance Summary
+## 📈 System Verified Key Performance Summary ($n=842$)
 
-* **Stage 1 (Physics Inverse-Variance Baseline — PRODUCTION):** Reduces raw SPP horizontal error from **10.89 m** down to **~0.85 m – 1.89 m** across local calibration rounds.
-* **Stage 2 (XGBoost ML Vertical Residual Correction):** Predicts non-linear atmospheric vertical biases, improving vertical mean error by **37.7%** (down to **0.641 m**).
-* **Stage 3 (Constant-Velocity Kalman Filtering):** Filters trajectory position and velocity in a 6-state East-North-Up (ENU) tangent space ($\mathbf{x} = [e, n, u, v_e, v_n, v_u]^T$), eliminating position jitter.
+* **Stage 1 (Physics Inverse-Variance Baseline — PRODUCTION):** Reduces raw SPP horizontal error from **10.89 m RMS** down to **1.265 m RMS (0.852 m Mean)** across local calibration rounds (**88.4% horizontal error reduction**).
+* **Stage 2 (Vertical ML Residual Correction):** Predicts non-linear atmospheric vertical biases, achieving **0.645 m Mean / 1.292 m RMS** (LightGBM) and **0.698 m Mean / 1.326 m RMS** (XGBoost), with sub-34 cm height accuracy on clear-sky drives.
+* **Stage 3 (Constant-Velocity Kalman Filtering):** Filters trajectory position and velocity in a 6-state East-North-Up (ENU) tangent space ($\mathbf{x} = [e, n, u, v_e, v_n, v_u]^T$), achieving **1.259 m Horizontal RMS (0.848 m Mean)**.
+* **RTS Backward Smoothing (Offline Mode):** Reduces horizontal RMS to **1.235 m (0.833 m Mean)**.
+* **Total 3D Position RMS:** **1.808 m (LightGBM) / 1.833 m (XGBoost)** (an **85.1% total 3D error reduction** over raw consumer GPS).
