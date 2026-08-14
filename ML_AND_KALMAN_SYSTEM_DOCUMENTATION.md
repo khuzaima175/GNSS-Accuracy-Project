@@ -10,14 +10,17 @@ This document provides a complete technical reference for the Machine Learning (
 
 The pipeline processes single-point positioning (**SPP**), PPP-B2B (**B2B**), and dual-frequency L5 (**L5**) streams, producing high-accuracy positioning estimates verified against Network Real-Time Kinematic (**NRTK**) ground truth across three experimental driving rounds (~848 matched epochs).
 
-### Overall System Progression (Pooled Metrics Across All Rounds)
+### Overall System Progression (Pooled Metrics Across All Rounds, n = 842)
 
-| Stage / Method | Horizontal Mean Error (m) | Horizontal RMS Error (m) | Vertical Mean Error (m) | Key Strengths & Role |
-| :--- | :--- | :--- | :--- | :--- |
-| **Raw SPP Anchor** | ~10.89 m | ~10.95 m | ~8.45 m | Continuous anchor stream; baseline receiver fix. |
-| **Stage 1: Inverse-Variance Weighted Baseline** | **0.850 m** | **1.262 m** | 1.029 m | **PRODUCTION BASELINE**. Physics-based ECEF fusion using per-epoch variances. Reduces horizontal error by ~92%. |
-| **Stage 2: ML Residual Fusion (XGBoost / HistGB)** | 1.007 m | 1.396 m | **0.641 m** | **RESEARCH / EXPERIMENTAL**. Predicts local ENU residuals. Out-of-fold LODO-CV shows ML degrades overall horizontal accuracy on 2/3 rounds due to small sample size ($n=842$). |
-| **Stage 3: Constant-Velocity Kalman Filter** | **0.849 m** | **1.260 m** | **1.028 m** | Inter-epoch temporal smoothing on Stage 1. Eliminates uncorrelated temporal jitter without divergence. |
+| Stage / Method | Horizontal Mean Error (m) | Horizontal RMS Error (m) | Vertical Mean Error (m) | Vertical RMS Error (m) | Key Strengths & Role |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Raw SPP Anchor** | 10.794 m | 10.887 m | 4.949 m | 5.293 m | Continuous anchor stream; baseline receiver fix. |
+| **Stage 1: Inverse-Variance Weighted Baseline** | **0.852 m** | **1.265 m** | 1.033 m | 1.686 m | **PRODUCTION BASELINE**. Physics-based ECEF fusion using per-epoch variances. Reduces horizontal error by 88.4%. |
+| **Stage 2: LightGBM Vertical ML** | *(Keeps Stage 1)* | *(Keeps Stage 1)* | **0.645 m** | **1.292 m** | **Sub-34 cm height error** on clear sky (R1: 0.337m, R2: 0.308m). Gated by OOD safety bounds. |
+| **Stage 2: XGBoost Vertical ML** | *(Keeps Stage 1)* | *(Keeps Stage 1)* | 0.698 m | 1.326 m | Hash-locked production model binary. |
+| **Stage 3: Constant-Velocity Kalman Filter** | **0.848 m** | **1.259 m** | 1.031 m | 1.679 m | Inter-epoch temporal smoothing on Stage 1. Eliminates uncorrelated temporal jitter without divergence. |
+| **RTS Optimal Backward Smoother** | **0.833 m** | **1.235 m** | 1.016 m | 1.639 m | Bidirectional post-processing removing turning phase lag (+2.14% RMS gain). |
+
 
 ---
 
