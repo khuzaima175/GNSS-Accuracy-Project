@@ -28,11 +28,16 @@ if str(SRC_DIR) not in sys.path:
 if str(PROD_DIR) not in sys.path:
     sys.path.insert(0, str(PROD_DIR))
 
-# Import main inference entry point
+# Import main inference entry points
+from run_grand_master_pipeline import execute_grand_master_pipeline
 from predict_new_drives import main as predict_main
 
 if __name__ == "__main__":
     print("========================================================================")
-    print("           GNSS MULTI-STREAM FUSION & KALMAN PIPELINE (v1.0)           ")
+    print("      GNSS MULTI-STREAM GRAND MASTER FUSION & TRACKING PIPELINE (v2.0)  ")
     print("========================================================================")
-    predict_main()
+    if len(sys.argv) > 1 and sys.argv[1].endswith(".csv"):
+        execute_grand_master_pipeline(sys.argv[1])
+    else:
+        predict_main()
+
