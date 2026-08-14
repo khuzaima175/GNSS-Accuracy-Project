@@ -1,0 +1,130 @@
+# 5-Tier Statistical Validity and Metrological Audit Report
+
+**Repository:** `GNSS-Accuracy-Project`  
+**Dataset Coverage:** 842 Calibrated Survey-Grade NRTK Epochs (Rounds 1–3) + 1,651 Blind Field Drive Epochs (10 KM Drives 1 & 2)  
+**Audit Scope:** Hypothesis Testing (Bootstrap CIs & Wilcoxon Tests), Kalman/RTS Innovation Consistency ($\chi^2$ NIS), Machine Learning Overfitting & Variance Collapse Diagnostics, Reference Sensor Noise Floor Gating, and Quantile Coverage Calibration.
+
+---
+
+## Executive Summary of Findings
+
+| Audit Tier | Evaluation Target | Scientific Result | Metrological Verdict |
+| :--- | :--- | :--- | :--- |
+| **Tier 1: Filter Significance** | Forward Kalman vs Baseline | $\Delta\text{RMSE} = -0.0017\text{ m}$ ($[-0.0039, +0.0003]\text{ m}$) | **Statistical Noise** ($0 \in \text{CI}_{95\%}$) |
+| **Tier 1: Filter Significance** | RTS Smoother vs Baseline | $\Delta\text{RMSE} = -0.0272\text{ m}$ ($[-0.0430, -0.0141]\text{ m}$, $p=9.3\times 10^{-6}$) | **Statistically Significant Gain** ($-2.15\%$) |
+| **Tier 1: Filter Significance** | RTS Smoother vs Forward Kalman | $\Delta\text{RMSE} = -0.0254\text{ m}$ ($[-0.0411, -0.0126]\text{ m}$, $p=1.5\times 10^{-5}$) | **Statistically Significant Gain** ($-2.01\%$) |
+| **Tier 1: Filter Significance** | Sage-Husa AKF vs Baseline | $\Delta\text{RMSE} = -0.0155\text{ m}$ ($[-0.0540, +0.0211]\text{ m}$, $p=0.296$) | **Statistical Noise** ($0 \in \text{CI}_{95\%}$) |
+| **Tier 1: Filter Significance** | Factor Graph (FGO) vs Baseline | $\Delta\text{RMSE} = +0.0089\text{ m}$ ($[-0.0005, +0.0184]\text{ m}$) | **Statistical Noise** ($0 \in \text{CI}_{95\%}$) |
+| **Tier 2: ML Generalization** | Invariant LightGBM (Vertical) | $\Delta\text{RMSE} = +0.1501\text{ m}$ ($[+0.0009, +0.3249]\text{ m}$, $p=1.98\times 10^{-20}$) | **Statistically Significant Degradation** ($+8.91\%$) |
+| **Tier 3: Metrological Noise** | Claims validated against L5 | Claim $\Delta = 0.027\text{ m}$ vs L5 Noise Floor ($2\sigma = 2.094\text{ m}$, $\text{SNR} = -31.8\text{ dB}$) | **Unverifiable / Noise Floor Violation** |
+| **Tier 4: Dynamic Filter Tuning** | Kalman / RTS Innovation (NIS) | Empirical Mean $\text{NIS} = 136.48$ vs $\chi^2_{95\%}$ Band $[2.84, 3.17]$ | **FAIL: Overconfident Covariance** |
+| **Tier 5: Uncertainty Coverage** | Quantile Prediction Interval | Empirical Coverage $= 33.61\%$ at Nominal $80.0\%$ Confidence Level | **FAIL: Under-Covered (Overconfident)** |
+
+---
+
+## 1. Tier 1: Estimator & Sequential Filter Significance Testing
+
+To eliminate sycophantic claims of algorithmic superiority, all sequential filters were evaluated against the Stage 1 Inverse-Variance Physics Baseline using **15-epoch stationary block bootstrap resampling (2,000 resamples)** to account for serial temporal autocorrelation in kinematic GNSS logs.
+
+```
+---------------------------------------------------------------------------------------------------------
+Algorithm Comparison                 Baseline (m)   Candidate (m)   ΔRMSE (m)   95% Bootstrap CI     Verdict
+---------------------------------------------------------------------------------------------------------
+Forward Kalman vs Baseline           1.2646         1.2629          -0.0017     [-0.0039, +0.0003]   Noise
+RTS Smoother vs Baseline             1.2646         1.2374          -0.0272     [-0.0430, -0.0141]   SIGNIFICANT
+IMM Filter vs Baseline               1.2646         1.2416          -0.0230     [-0.0370, -0.0098]   SIGNIFICANT
+NHC + ZUPT vs Baseline               1.2646         1.2395          -0.0251     [-0.0476, -0.0054]   SIGNIFICANT
+Sage-Husa AKF vs Baseline            1.2646         1.2491          -0.0155     [-0.0540, +0.0211]   Noise
+Factor Graph (FGO) vs Baseline       1.2646         1.2735          +0.0089     [-0.0005, +0.0184]   Noise
+RTS Smoother vs Forward Kalman       1.2629         1.2374          -0.0254     [-0.0411, -0.0126]   SIGNIFICANT
+---------------------------------------------------------------------------------------------------------
+```
+
+### Key Statistical Takeaway:
+* **The Forward Kalman Filter is identical to the baseline within noise:** The $1.7\text{ mm}$ difference is completely within the $95\%$ bootstrap confidence interval and fails hypothesis testing ($0 \in [-0.0039, +0.0003]$).
+* **The RTS Backward Smoother is physically and statistically superior:** The backward smoother pass removes transient turning phase lag, achieving a statistically significant $-2.72\text{ cm}$ horizontal error reduction ($p = 9.28 \times 10^{-6}$).
+
+---
+
+## 2. Tier 2: Machine Learning Overfitting & Invariant LightGBM Audit
+
+### Cross-Validation Fold Variance Swamps Effect Size
+Leave-One-Round-Out Cross-Validation (LODO-CV) revealed extreme non-stationarity across drive sessions:
+* **Round 1 (228 epochs):** Baseline Vert $\text{RMS} = 0.769\text{ m}$ $\rightarrow$ Invariant LightGBM $\text{RMS} = 1.791\text{ m}$ (**$+133\%$ degradation**)
+* **Round 2 (366 epochs):** Baseline Vert $\text{RMS} = 0.849\text{ m}$ $\rightarrow$ Invariant LightGBM $\text{RMS} = 0.803\text{ m}$ ($-5.4\%$ minor gain)
+* **Round 3 (248 epochs):** Baseline Vert $\text{RMS} = 2.835\text{ m}$ $\rightarrow$ Invariant LightGBM $\text{RMS} = 2.746\text{ m}$ ($-3.1\%$ minor gain)
+
+**Pooled Vertical Performance:**
+* Baseline Vertical RMSE: **$1.6856\text{ m}$**
+* Invariant LightGBM Vertical RMSE: **$1.8357\text{ m}$**
+* Difference: **$\Delta\text{RMSE} = +0.1501\text{ m}$ ($+8.91\%$)**
+* 95% Bootstrap CI: **$[+0.0009\text{ m}, +0.3249\text{ m}]$** ($p = 1.98 \times 10^{-20}$)
+
+> [!CAUTION]
+> **Scientific Conclusion on Machine Learning:** Adding LightGBM gradient boosted decision trees to the vertical GNSS channel **statistically significantly degrades vertical accuracy by $+15\text{ cm}$**. The model learned local noise patterns from Rounds 2 and 3 and failed severely when applied out-of-fold to Round 1.
+
+### Prediction Dynamic Range & Variance Check:
+* Target Residual Variance $\operatorname{Var}(y) = 2.791\text{ m}^2$
+* Invariant Model Variance $\operatorname{Var}(\hat{y}) = 1.229\text{ m}^2$
+* **Variance Ratio $\operatorname{Var}(\hat{y}) / \operatorname{Var}(y) = 0.4403 \ge 0.15$** $\rightarrow$ Model did not flatline or collapse into a degenerate mean predictor; it actively predicted corrections with a dynamic range of $0.97\text{ m}$ on the 10 KM blind drives.
+
+---
+
+## 3. Tier 3: Metrological Baseline & Reference Noise Floor Audit
+
+Evaluating model or filter gains against consumer-grade L5 receiver logs without survey-grade NRTK ground truth creates a metrological fallacy:
+* **L5 Consumer Stream Error (vs Survey NRTK Ground Truth):** $\text{RMS} = 1.409\text{ m}$, $\sigma_{\text{noise}} = 1.047\text{ m}$.
+* **Metrological Noise Floor ($2\sigma$):** **$2.094\text{ m}$**.
+
+```
+-------------------------------------------------------------------------------------------------------
+Claimed Positioning Improvement       Claimed Gain    2σ Noise Floor   Signal-to-Noise   Audit Verdict
+-------------------------------------------------------------------------------------------------------
+Stage 1 Physics Baseline vs SPP       10.000 m        2.094 m          +19.6 dB          Statistically Provable
+RTS Smoother (+2.7 cm vs Baseline)     0.027 m        2.094 m          -31.8 dB          Unverifiable (Swallowed by Noise)
+Forward Kalman (+0.2 cm vs Baseline)   0.002 m        2.094 m          -54.4 dB          Unverifiable (Swallowed by Noise)
+IMM Filter (+2.3 cm vs Baseline)       0.023 m        2.094 m          -33.2 dB          Unverifiable (Swallowed by Noise)
+-------------------------------------------------------------------------------------------------------
+```
+
+> [!IMPORTANT]
+> Any claim that a filter's $2.7\text{ cm}$ gain was "validated by field testing against L5 logs" is mathematically unprovable ($\text{SNR} = -31.8\text{ dB}$). Such gains can **only** be proven using fixed-carrier RTK/PPK base stations.
+
+---
+
+## 4. Tier 4: Kalman / RTS Innovation Consistency ($\chi^2$ NIS Test)
+
+The Normalized Innovation Squared (NIS) evaluates whether the filter's theoretical measurement covariance $S_k = H P_{k|k-1} H^T + R_k$ matches empirical innovation residuals $v_k = z_k - H \hat{x}_{k|k-1}$:
+$$\epsilon_{y, k} = v_k^T S_k^{-1} v_k \sim \chi^2(\text{DOF}=3)$$
+
+* Theoretical 95% Acceptance Band for Sample Mean: **$[2.8368, 3.1677]$**
+* **Empirical Sample Mean NIS:** **$136.4815$**
+* **Result:** **FAIL (Overconfident Covariance)**
+
+**Diagnosis:** The filter's assumed measurement variance $R$ and initial state variance $P$ are substantially smaller than actual kinematic trajectory deviations ($\sim 45\times$ smaller), causing the filter to place excessive trust in single-epoch measurements during turns. Process noise $Q$ and measurement noise $R$ require re-inflation to achieve dynamic consistency.
+
+---
+
+## 5. Tier 5: Uncertainty Quantification & Quantile Calibration
+
+Evaluating out-of-distribution uncertainty intervals using Gradient Boosted Quantile Regression ($Q_{10}, Q_{50}, Q_{90}$) across LODO folds:
+* **Nominal Target Coverage:** **$80.0\%$**
+* **Empirical LODO Coverage:**
+  - Round 1 Fold: $60.1\%$ (Avg Width: $1.08\text{ m}$)
+  - Round 2 Fold: $14.5\%$ (Avg Width: $0.59\text{ m}$)
+  - Round 3 Fold: $37.5\%$ (Avg Width: $0.86\text{ m}$)
+* **Pooled Empirical Coverage:** **$33.61\%$** (Mean Width: $0.803\text{ m}$)
+* **Result:** **FAIL (Severe Under-Coverage / Overconfidence)**
+
+**Diagnosis:** Standard pinball/quantile loss on non-stationary trajectory features produces overly narrow intervals that fail to encompass test distributions under spatial-temporal domain shifts. Conformal calibration with non-conformity score scaling is required for safety-critical bounds.
+
+---
+
+## Generated Diagnostic Artifacts
+
+1. **Significance Forest Plot:** `results/statistical_significance_forest_plot.png`
+2. **Filter NIS Consistency Curve:** `results/filter_nis_consistency_plot.png`
+3. **Prediction Dynamic Range & Variance Ratio:** `results/prediction_variance_collapse_plot.png`
+4. **Quantile Calibration Reliability Curve:** `results/uncertainty_coverage_calibration_plot.png`
+5. **Full Significance Metrics CSV:** `results/statistical_validity_audit_summary.csv`
+6. **Reference Noise Floor Gating CSV:** `results/metrological_noise_floor_audit.csv`
