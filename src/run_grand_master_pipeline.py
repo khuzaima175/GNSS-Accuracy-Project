@@ -203,22 +203,26 @@ def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.
         print("\n" + "=" * 80)
         print(" 🎯 GROUND TRUTH BENCHMARK VERIFICATION (vs NovAtel NRTK 2cm)")
         print("=" * 80)
-        df["master_horizontal_error_m"] = [
-            horizontal_distance_m(m_lat[i], m_lon[i], df["truth_lat"].iloc[i], df["truth_lon"].iloc[i])
+        horiz_errs = np.array([
+            horizontal_distance_m(m_lat[i], m_lon[i], float(df["truth_lat"].iloc[i]), float(df["truth_lon"].iloc[i]))
             for i in range(n)
-        ]
-        df["master_vertical_error_m"] = (m_h - df["truth_height"]).abs()
-        df["master_3d_error_m"] = np.sqrt(df["master_horizontal_error_m"]**2 + df["master_vertical_error_m"]**2)
+        ], dtype=float)
+        vert_errs = np.abs(m_h - df["truth_height"].to_numpy(dtype=float))
+        err_3d = np.sqrt(horiz_errs**2 + vert_errs**2)
 
-        base_h = df["weighted_horizontal_error_m"] if "weighted_horizontal_error_m" in df.columns else df["master_horizontal_error_m"]
-        mast_h = df["master_horizontal_error_m"]
-        mast_v = df["master_vertical_error_m"]
-        mast_3d = df["master_3d_error_m"]
+        df["master_horizontal_error_m"] = horiz_errs
+        df["master_vertical_error_m"] = vert_errs
+        df["master_3d_error_m"] = err_3d
 
-        print(f"  • Horizontal Mean : Baseline = {base_h.mean():.3f} m  -> Master Pipeline = {mast_h.mean():.3f} m")
-        print(f"  • Horizontal RMS  : Baseline = {np.sqrt((base_h**2).mean()):.3f} m  -> Master Pipeline = {np.sqrt((mast_h**2).mean()):.3f} m (🏆 {100*(1 - np.sqrt((mast_h**2).mean())/np.sqrt((base_h**2).mean())):+.2f}% Gain)")
-        print(f"  • Vertical Mean   : {mast_v.mean():.3f} m | Vertical RMS: {np.sqrt((mast_v**2).mean()):.3f} m")
-        print(f"  • 3D Position RMS : {np.sqrt((mast_3d**2).mean()):.3f} m")
+        base_h = df["weighted_horizontal_error_m"].to_numpy(dtype=float) if "weighted_horizontal_error_m" in df.columns else horiz_errs
+        mast_h = horiz_errs
+        mast_v = vert_errs
+        mast_3d = err_3d
+
+        print(f"  • Horizontal Mean : Baseline = {np.mean(base_h):.3f} m  -> Master Pipeline = {np.mean(mast_h):.3f} m")
+        print(f"  • Horizontal RMS  : Baseline = {np.sqrt(np.mean(base_h**2)):.3f} m  -> Master Pipeline = {np.sqrt(np.mean(mast_h**2)):.3f} m (🏆 {100*(1 - np.sqrt(np.mean(mast_h**2))/np.sqrt(np.mean(base_h**2))):+.2f}% Gain)")
+        print(f"  • Vertical Mean   : {np.mean(mast_v):.3f} m | Vertical RMS: {np.sqrt(np.mean(mast_v**2)):.3f} m")
+        print(f"  • 3D Position RMS : {np.sqrt(np.mean(mast_3d**2)):.3f} m")
         print(f"  • 95th Percentile : Horizontal = {np.percentile(mast_h, 95):.3f} m | 3D Position = {np.percentile(mast_3d, 95):.3f} m")
 
     # Save Output

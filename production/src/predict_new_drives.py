@@ -146,18 +146,18 @@ def build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv, tolerance_s
     merged = merged.sort_values("timestamp_utc").reset_index(drop=True)
 
     # Pairwise deltas
-    merged["d_spp_b2b_m"] = [
-        horizontal_distance_m(merged["spp_lat"].iloc[i], merged["spp_lon"].iloc[i], merged["b2b_lat"].iloc[i], merged["b2b_lon"].iloc[i])
+    merged["d_spp_b2b_m"] = np.array([
+        horizontal_distance_m(float(merged["spp_lat"].iloc[i]), float(merged["spp_lon"].iloc[i]), float(merged["b2b_lat"].iloc[i]), float(merged["b2b_lon"].iloc[i]))
         for i in range(len(merged))
-    ]
-    merged["d_spp_l5_m"] = [
-        horizontal_distance_m(merged["spp_lat"].iloc[i], merged["spp_lon"].iloc[i], merged["l5_lat"].iloc[i], merged["l5_lon"].iloc[i])
+    ], dtype=float)
+    merged["d_spp_l5_m"] = np.array([
+        horizontal_distance_m(float(merged["spp_lat"].iloc[i]), float(merged["spp_lon"].iloc[i]), float(merged["l5_lat"].iloc[i]), float(merged["l5_lon"].iloc[i]))
         for i in range(len(merged))
-    ]
-    merged["d_b2b_l5_m"] = [
-        horizontal_distance_m(merged["b2b_lat"].iloc[i], merged["b2b_lon"].iloc[i], merged["l5_lat"].iloc[i], merged["l5_lon"].iloc[i])
+    ], dtype=float)
+    merged["d_b2b_l5_m"] = np.array([
+        horizontal_distance_m(float(merged["b2b_lat"].iloc[i]), float(merged["b2b_lon"].iloc[i]), float(merged["l5_lat"].iloc[i]), float(merged["l5_lon"].iloc[i]))
         for i in range(len(merged))
-    ]
+    ], dtype=float)
     if all(c in merged.columns for c in ["spp_height", "b2b_height", "l5_height"]):
         merged["dv_spp_b2b_m"] = (merged["spp_height"] - merged["b2b_height"]).abs()
         merged["dv_spp_l5_m"] = (merged["spp_height"] - merged["l5_height"]).abs()
