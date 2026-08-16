@@ -10,7 +10,7 @@ This directory contains the official deliverable package, production software bi
 
 | File Name | File Type | Description |
 | :--- | :--- | :--- |
-| **[production/](file:///g:/Important%20Projects/GNSS-Accuracy-Project/production/)** | Standalone Package | **Standalone Production Deployment Package**. Contains `run_pipeline.py`, core execution modules, pre-trained `stage2_up.joblib` model binary (SHA-256: `317002e39ae9...`), `model_info.json` calibration metadata, 6-state Kalman filter, RTS backward smoother, RAIM gating, inference CLI, and `requirements.txt`. |
+| **[production/](file:///g:/Important%20Projects/GNSS-Accuracy-Project/production/)** | Standalone Package | **Standalone Production Deployment Package**. Contains `run_pipeline.py` (with `--enable-experimental-ml`), core execution modules, pre-trained `stage2_up.joblib` model binary, `model_info.json` calibration metadata, 6-state Kalman filter, RTS backward smoother, RAIM gating, inference CLI, and `requirements.txt`. |
 | **[verification/](file:///g:/Important%20Projects/GNSS-Accuracy-Project/verification/)** | Test Suite | **Gold-Standard Verification Harness**. Contains `verify_step3_lodo_cv.py` (LODO-CV engine supporting `--model xgboost` and `--model lightgbm`), `verify_step4_determinism.py`, and `verify_step2_pretrained_vs_retrained.py`. |
 
 ---
@@ -21,7 +21,8 @@ This directory contains the official deliverable package, production software bi
 | :--- | :--- |
 | **[README.md](file:///g:/Important%20Projects/GNSS-Accuracy-Project/README.md)** | Root project documentation, system architecture, dataset verification, and script reference table. |
 | **[production/README.md](file:///g:/Important%20Projects/GNSS-Accuracy-Project/production/README.md)** | Dedicated manual for the standalone production deployment package and CLI runner. |
-| **[MASTER_PROJECT_COMPREHENSIVE_REPORT.md](file:///g:/Important%20Projects/GNSS-Accuracy-Project/MASTER_PROJECT_COMPREHENSIVE_REPORT.md)** | Complete comprehensive technical design report. |
+| **[MASTER_PROJECT_COMPREHENSIVE_REPORT.md](file:///g:/Important%20Projects/GNSS-Accuracy-Project/MASTER_PROJECT_COMPREHENSIVE_REPORT.md)** | Complete comprehensive technical design report with 5-Tier statistical audit addendum. |
+| **[STATISTICAL_VALIDITY_AUDIT_REPORT.md](file:///g:/Important%20Projects/GNSS-Accuracy-Project/STATISTICAL_VALIDITY_AUDIT_REPORT.md)** | Gold-standard 5-Tier statistical and metrological audit report. |
 
 ---
 
@@ -58,11 +59,15 @@ To process new GNSS test drive folders using the pre-built standalone production
    ```bash
    pip install -r production/requirements.txt
    ```
-2. **Run automated inference on a drive folder**:
+2. **Run automated inference on a drive folder (Production Standard)**:
    ```bash
    python production/run_pipeline.py "path/to/drive_folder"
    ```
-3. **Output Location**:
+3. **Run with Experimental ML enabled (Research Mode)**:
+   ```bash
+   python production/run_pipeline.py "path/to/drive_folder" --enable-experimental-ml
+   ```
+4. **Output Location**:
    The output clean CSV will be created inside the target drive folder as:
    `<drive_folder>/final_corrected_trajectory.csv`
 
@@ -70,8 +75,7 @@ To process new GNSS test drive folders using the pre-built standalone production
 
 ## 📈 System Verified Key Performance Summary ($n=842$)
 
-* **Stage 1 (Physics Inverse-Variance Baseline — PRODUCTION):** Reduces raw SPP horizontal error from **10.89 m RMS** down to **1.265 m RMS (0.852 m Mean)** across local calibration rounds (**88.4% horizontal error reduction**).
-* **Stage 2 (Vertical ML Residual Correction):** Predicts non-linear atmospheric vertical biases, achieving **0.645 m Mean / 1.292 m RMS** (LightGBM) and **0.698 m Mean / 1.326 m RMS** (XGBoost), with sub-34 cm height accuracy on clear-sky drives.
-* **Stage 3 (Constant-Velocity Kalman Filtering):** Filters trajectory position and velocity in a 6-state East-North-Up (ENU) tangent space ($\mathbf{x} = [e, n, u, v_e, v_n, v_u]^T$), achieving **1.259 m Horizontal RMS (0.848 m Mean)**.
-* **RTS Backward Smoothing (Offline Mode):** Reduces horizontal RMS to **1.235 m (0.833 m Mean)**.
-* **Total 3D Position RMS:** **1.808 m (LightGBM) / 1.833 m (XGBoost)** (an **85.1% total 3D error reduction** over raw consumer GPS).
+* **Stage 1 (Physics Inverse-Variance Baseline — PRODUCTION STANDARD):** Reduces raw SPP horizontal error from **10.89 m RMS** down to **1.265 m RMS (0.852 m Mean)** and vertical error to **1.686 m RMS (1.033 m Mean)** across local calibration rounds (**88.4% horizontal error reduction**).
+* **Stage 3 (Constant-Velocity Kalman Filtering — PRODUCTION STANDARD):** Filters trajectory position and velocity in a 6-state East-North-Up (ENU) tangent space ($\mathbf{x} = [e, n, u, v_e, v_n, v_u]^T$), achieving **1.259 m Horizontal RMS (0.848 m Mean)**.
+* **RTS Backward Smoothing (Offline Mode — PRODUCTION):** Reduces horizontal RMS to **1.235 m (0.833 m Mean)** ($p = 9.3 \times 10^{-6}$ statistically significant improvement).
+* **Stage 2 (Vertical ML Residual Correction — EXPERIMENTAL):** Within-sample calibration achieves **0.645 m Mean / 1.292 m RMS** (LightGBM) and **0.698 m Mean / 1.326 m RMS** (XGBoost), with sub-34 cm height accuracy on clear-sky drives. *Note: Rigorous 5-tier audit proved that invariant tree models overfit session dynamics (+15.01 cm degradation out-of-fold, $p=1.98 \times 10^{-20}$); bypassed by default in production.*

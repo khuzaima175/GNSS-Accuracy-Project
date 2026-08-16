@@ -8,25 +8,34 @@
 
 ---
 
+> [!IMPORTANT]
+> **AUDIT RECONCILIATION & PRODUCTION STATUS ADDENDUM:**
+> While this technical report documents the historical research and development of the Stage 2 LightGBM model (`v1.0.0`), a subsequent comprehensive 5-tier statistical audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/STATISTICAL_VALIDITY_AUDIT_REPORT.md)) revealed that unconstrained tree models overfit session dynamics and degrade vertical accuracy when evaluated out-of-fold on unseen test runs (+15.01 cm vertical degradation, $p = 1.98 \times 10^{-20}$, with Round 1 experiencing a +133% error increase).
+> 
+> **Architectural Decisions:**
+> 1. **Production Standard Locked:** Stage 1 Inverse-Variance Physics Baseline (1.265 m Horizontal RMS / 1.686 m Vertical RMS) + Stage 3 Kalman / RTS Smoothing (1.235 m Horizontal RMS, $p = 9.3 \times 10^{-6}$) is the locked default production standard.
+> 2. **Stage 2 Demoted to Research / Experimental:** The LightGBM model is bypassed by default in production and made accessible as an opt-in research tool via the `--enable-experimental-ml` CLI flag.
+
 ## Executive Summary
 
 The GNSS Multi-Stream Signal Fusion Project evaluates whether low-cost, freely available GNSS correction streams—Standard Positioning Service (SPP), BeiDou PPP-B2b, and GPS L5—can be fused via physical Earth-Centered Earth-Fixed (ECEF) weighting and gradient-boosted machine learning to approximate Network Real-Time Kinematic (NRTK) centimeter-level positioning accuracy without requiring expensive ground-station reference infrastructure.
 
-This technical report documents the architectural upgrade from the previous XGBoost baseline to a high-precision LightGBM (Light Gradient Boosting Machine) vertical residual model, supported by a multi-model benchmark across 842 ground-truth labeled epochs and field validation across 1,651 unlabeled 10 KM drive epochs. Furthermore, this canonical release incorporates complete real-time inference latency benchmarking, edge AI computational requirements, explicit system limitations, model semantic versioning, and mathematical derivations for the next-generation raw radio processing pipeline.
+This technical report documents the experimental investigation of the LightGBM (Light Gradient Boosting Machine) vertical residual model, supported by a multi-model benchmark across 842 ground-truth labeled epochs and field validation across 1,651 unlabeled 10 KM drive epochs. Furthermore, this document incorporates real-time inference latency benchmarking, edge AI computational requirements, explicit system limitations, model semantic versioning, and mathematical derivations for the next-generation raw radio processing pipeline.
 
 ### Core Performance Metrics
 
-* **1.265 m:** HORIZONTAL RMS ACCURACY (Stage 1 Physics Engine - Undefeated)
-* **0.557 m:** VERTICAL MEAN ERROR (Stage 2 LightGBM ML Hybrid)
-* **1.128 m:** 3D HYBRID VECTOR ERROR (Sub-20 cm Clear-Sky Vertical Error)
+* **1.265 m:** HORIZONTAL RMS ACCURACY (Stage 1 Physics Engine - Production Standard)
+* **1.235 m:** RTS OPTIMAL SMOOTHING HORIZONTAL RMS ($p = 9.3 \times 10^{-6}$)
+* **0.557 m:** VERTICAL MEAN ERROR (Stage 2 LightGBM In-Fold Research Metric)
 * **1.50 ms:** REAL-TIME INFERENCE LATENCY (Per 1 Hz Epoch on Quad-Core Edge Hardware)
 
 ### Key Headline Achievements
 
-* **Vertical Height Error Reduction (n=842 LODO-CV Benchmark Epochs):** LightGBM reduced pooled vertical mean height error from 1.033 m (Stage 1 Physics Baseline) and 0.698 m (XGBoost Baseline) down to **0.557 m Vertical Mean Error** (1.260 m Vertical RMS). Sub-20 cm vertical accuracy was achieved on clear-sky drives (0.192 m on Round 1, 0.208 m on Round 2).
-* **Total 3D System Error Reduction:** Reduced overall 3D vector error from 12.11 m (Raw Consumer SPP GPS) down to **1.128 m** (Stage 2 LightGBM Hybrid) — delivering a +23.0% 3D accuracy gain over Stage 1 Physics Baseline alone and an 89.6% total error reduction over raw consumer GPS.
+* **Stage 1 Physics Baseline (Production Standard):** Slashes raw GPS horizontal error from 10.89 m RMS down to 1.265 m RMS (88.4% error reduction), providing an unassailable zero-training foundation.
+* **Stage 3 & RTS Kinematic Smoothing (Production Standard):** Continuous Newtonian velocity tracking (1.259 m RMS) and bidirectional RTS smoothing (1.235 m RMS) eliminating turning lag.
+* **Stage 2 LightGBM Vertical Residual Exploration (Experimental):** Achieved 0.557 m vertical mean error in-fold on calibration data, demonstrating sub-20 cm clear-sky potential while establishing the need for multi-elevation retraining to prevent out-of-fold degradation.
 * **10 KM Field Testing Validation (n=1,651 Epochs):** Produced a smooth, noise-filtered height curve aligning within 0.385 m – 0.635 m of high-precision dual-frequency L5 signals across two 2.33 km driving circuits.
-* **Deterministic & Production-Ready:** Validated bit-exact reproducible binaries (SHA-256 match) under semantic version `v1.0.0` and implemented an Out-of-Distribution (OOD) safety gate that catches elevation domain shift with 98.93%–100% accuracy on unseen routes.
+* **Deterministic & Production-Ready:** Validated bit-exact reproducible binaries (SHA-256 match) and implemented an Out-of-Distribution (OOD) safety gate that catches elevation domain shift with 98.93%–100% accuracy on unseen routes.
 
 ---
 

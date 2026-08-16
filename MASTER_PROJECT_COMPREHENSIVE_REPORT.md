@@ -11,11 +11,11 @@
 
 > [!IMPORTANT]
 > **Official System Scope & Performance Statement:**  
-> **"Stage 1 Inverse-Variance Physics Baseline achieves 0.85 m – 1.89 m horizontal accuracy across 3 local calibration drives (~842 epochs). Stage 2 LightGBM Machine Learning residual correction achieves sub-56 cm vertical accuracy (0.192 m – 0.208 m on clear-sky drives), producing a combined Stage 3 Hybrid 3D accuracy of 1.128 m — an 89.6% error reduction over raw consumer GPS. End-to-end inference latency is 1.50 ms per epoch with < 42 MB memory footprint."**
+> **"Stage 1 Inverse-Variance Physics Baseline achieves 1.265 m Horizontal RMS (0.852 m Mean) / 1.686 m Vertical RMS (1.033 m Mean) across calibration drives (n = 842 epochs) and is locked as the Production Standard along with Stage 3 Kalman / RTS smoothing (1.235 m Horizontal RMS, p = 9.3e-6). Stage 2 LightGBM ML residual correction achieved sub-56 cm vertical error in-fold (0.192 m – 0.208 m on clear-sky calibration folds), but a rigorous 5-tier statistical audit proved that unconstrained tree models overfit session dynamics and degrade vertical accuracy out-of-fold on unseen environments (+15.01 cm, p = 1.98e-20, Round 1 +133% error increase). Stage 2 is therefore designated as an Experimental Research Module (accessible via `--enable-experimental-ml`), while Stage 1 Physics remains the primary Production Standard."**
 
 This master report provides a complete, mathematically rigorous, and empirically validated reference explaining **everything accomplished in the GNSS Accuracy Project**:
 1. **What We Did**: Built an end-to-end multi-stream data ingestion, synchronization, physics fusion, gradient-boosted ML residual correction, and 6-state Kalman filter tracking pipeline.
-2. **What We Chose**: Stage 1 Inverse-Variance ECEF Physics Fusion for 2D horizontal positioning + Stage 2 LightGBM Histogram Binning for 1D vertical height residual correction (`stage2_up_v1.0.0.joblib`) + Tier-1 Constant-Velocity Kalman Filtering for temporal trajectory smoothing.
+2. **What We Chose**: Stage 1 Inverse-Variance ECEF Physics Fusion for 3D positioning + Stage 3 Constant-Velocity Kalman / RTS Filtering for temporal trajectory smoothing as the locked **Production Standard**. Stage 2 ML residual correction is retained as an **Experimental Research Module** via `--enable-experimental-ml`.
 3. **Real-Time Deployment & Edge AI**: Benchmark latency (1.50 ms per epoch), low RAM footprint (< 42 MB), and deployment feasibility across embedded platforms (Raspberry Pi, Jetson, mobile NPUs, and automotive ECUs).
 4. **Mathematical Formulations & Next-Gen Radio Pipeline**: Formulated Hatch carrier-phase smoothing equations and Doppler shift NLOS rejection criteria for sub-0.50 m horizontal accuracy.
 5. **System Limitations & Governance**: Codified operational assumptions (1 Hz logging frequency, elevation domain limits, sky visibility requirements) and semantic model versioning.
@@ -69,16 +69,19 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
                                   │ STAGE 1: ECEF INVERSE-VARIANCE FUSION │
                                   │ (build_baseline_estimate.py)          │
                                   │ w_i = 1 / sigma_i^2                   │
-                                  └───────────────────┬───────────────────┘
-                                                      │ Horiz RMS: 1.265m (0.42 ms)
-                                                      ▼
-                                  ┌───────────────────────────────────────┐
-                                  │ STAGE 2: LIGHTGBM VERTICAL RESIDUAL ML│
-                                  │ (train_fusion_model.py - v1.0.0)      │
-                                  │ Target: du = (truth_u - weighted_u)   │
-                                  └───────────────────┬───────────────────┘
-                                                      │ Vert Mean: 0.557m (0.85 ms)
-                                                      ▼
+                                  └───────────┬───────────────────────┬───┘
+                                              │ (Default Production)  │ (Experimental:
+                                              │                       │  --enable-experimental-ml)
+                                              ▼                       ▼
+                                  ┌───────────────────────┐ ┌───────────────────────┐
+                                  │ PRODUCTION STANDARD   │ │ STAGE 2: EXPERIMENTAL │
+                                  │ Stage 1 Physics Fix   │ │ LightGBM Residual ML  │
+                                  │ Horiz RMS: 1.265 m    │ │ Vert Mean: 0.557m     │
+                                  └───────────┬───────────┘ └─────────┬─────────────┘
+                                              │                       │
+                                              └───────────┬───────────┘
+                                                          │
+                                                          ▼
                                   ┌───────────────────────────────────────┐
                                   │ STAGE 3: CONSTANT-VELOCITY KALMAN     │
                                   │ (kalman_refine.py)                    │
@@ -87,10 +90,10 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
                                                       │ Total Latency: 1.50 ms
                                                       ▼
                                      ┌─────────────────────────────────┐
-                                     │ STAGE 3 HYBRID PRODUCTION OUTPUT│
-                                     │ 2D (Lat, Lon): Stage 1 / Kalman │
-                                     │ 1D (Height): Stage 2 LightGBM   │
-                                     │ 3D Mean Error: 1.128 m          │
+                                     │ STAGE 4 & RTS BACKWARD SMOOTHER │
+                                     │ • RAIM χ² Anomaly Gating (NIS)  │
+                                     │ • RTS Smoother: 1.235 m RMS     │
+                                     │ • OOD Safety Domain Gate        │
                                      └─────────────────────────────────┘
 ```
 
@@ -106,22 +109,22 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
   1. **Inter-Stream Disagreement Deltas**: Pairwise horizontal distances ($d_{\text{spp\_b2b}}, d_{\text{spp\_l5}}, d_{\text{b2b\_l5}}$) and vertical height differences ($dv_{\text{spp\_b2b}}, dv_{\text{spp\_l5}}, dv_{\text{b2b\_l5}}$).
   2. **Vehicle Kinematics**: Speed ($v_i$), acceleration ($a_i$), heading ($\theta_i$), and heading rate ($\dot{\theta}_i$).
 
-### 4.2 Stage 1: ECEF Inverse-Variance Physics Baseline
+### 4.2 Stage 1: ECEF Inverse-Variance Physics Baseline (Production Standard)
 
 * **Script**: [src/build_baseline_estimate.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/build_baseline_estimate.py)
 * **Weighting Formulation**:
   $$w_{i,k} = \frac{1}{\sigma_{i,k}^2} \quad \text{for } i \in \{\text{SPP}, \text{B2B}, \text{L5}\}$$
   $$\mathbf{P}_{\text{weighted}, k} = \frac{w_{\text{spp}, k} \mathbf{P}_{\text{spp}, k} + w_{\text{b2b}, k} \mathbf{P}_{\text{b2b}, k} + w_{\text{l5}, k} \mathbf{P}_{\text{l5}, k}}{w_{\text{spp}, k} + w_{\text{b2b}, k} + w_{\text{l5}, k}}$$
-* **Result**: Slashes raw SPP horizontal mean error from **10.89 m down to 0.850 m** (**92.2% reduction**).
+* **Result**: Slashes raw SPP horizontal error from **10.89 m RMS down to 1.265 m RMS** (**88.4% horizontal error reduction**).
 
-### 4.3 Stage 2: LightGBM Vertical Residual ML Correction (v1.0.0)
+### 4.3 Stage 2: LightGBM Vertical Residual ML Correction (Experimental Module)
 
 * **Script**: [src/train_fusion_model.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/train_fusion_model.py)
 * **Target Formulation**: Local ENU residual offset learning:
   $$\Delta Up_k = Height_{\text{NRTK}, k} - Height_{\text{Stage1}, k}$$
-* **Result**: Reduces pooled vertical mean error from **1.033 m down to 0.557 m** (**+46.1% vertical improvement vs Stage 1 Baseline**).
+* **Status**: Maintained as an opt-in research tool via `--enable-experimental-ml`.
 
-### 4.4 Stage 3: Tier-1 Constant-Velocity Kalman Filter
+### 4.4 Stage 3: Tier-1 Constant-Velocity Kalman Filter (Production Standard)
 
 * **Script**: [src/kalman_refine.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/kalman_refine.py)
 * **State Vector**: $\mathbf{x} = [E, N, U, v_E, v_N, v_U]^T$ (Local ENU position and velocity).
@@ -139,7 +142,7 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
 | Stage 3 | 6-State Kinematic Kalman Smoothing | 0.23 ms | 15.3% |
 | **Total** | **Full 3-Stage Pipeline** | **1.50 ms** | **100.0%** |
 
-> **Real-Time Statement:** *"The full 3-stage pipeline processes 1 Hz epochs in 1.50 milliseconds on [hardware: Quad-Core ARM64/x86_64], utilizing < 0.15% of available compute budget."*
+> **Real-Time Statement:** *"The full 3-stage pipeline processes 1 Hz epochs in 1.50 milliseconds on Quad-Core ARM64/x86_64, utilizing < 0.15% of available compute budget."*
 
 ### 5.2 Edge AI Computational Requirements
 
@@ -150,7 +153,7 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
 ### 5.3 System Operational Limitations
 
 1. **1 Hz Sampling Baseline:** The architecture assumes 1 Hz logging ($\Delta t = 1.0\text{ s}$). Higher logging frequencies (10 Hz+) require re-scaling process noise matrix $\mathbf{Q}(\Delta t)$ and velocity window sizes to prevent high-frequency noise aliasing.
-2. **Elevation Domain Dependency:** Vertical ML corrections depend on absolute tropospheric height reference features. Driving routes outside calibration elevation bounds (e.g., > 15 m elevation shift) trigger the OOD Safety Gate, safely reverting height to Stage 1 Physics.
+2. **Elevation Domain Dependency:** Vertical ML corrections depend on absolute tropospheric height reference features. Driving routes outside calibration elevation bounds trigger the OOD Safety Gate, safely reverting height to Stage 1 Physics.
 3. **Sky Blockage Boundaries:** Requires $\ge 4$ visible satellites per stream and PDOP $< 6.0$. Total sky outages ($> 5\text{ s}$) require dead-reckoning IMU integration.
 4. **Coordinate-Level Horizontal Ceiling:** 1 Hz coordinate fusion cannot resolve 2D horizontal multipath below ~0.85 m. Sub-0.50 m horizontal performance requires raw radio phase/Doppler processing (`RANGECMPB`).
 
@@ -173,13 +176,18 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
 
 ### 7.1 Multi-Model Vertical ML Benchmark (842 NRTK Calibration Epochs)
 
-| Model Architecture | Vertical Mean Error (m) | Vertical RMS Error (m) | Stage 2 Hybrid 3D Mean (m) | Vertical Gain vs Baseline | 3D Gain vs Baseline |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Stage 1 Physics Baseline** | 1.033 m | 1.686 m | 1.465 m | Reference Baseline | Reference Baseline |
-| **CatBoost Regressor** | 0.802 m | 1.387 m | 1.303 m | +22.4% | +11.0% |
-| **Multi-Model Ensemble** | 0.725 m | 1.345 m | 1.238 m | +29.8% | +15.5% |
-| **XGBoost Regressor** | 0.698 m | 1.326 m | 1.218 m | +32.4% | +16.9% |
-| **LightGBM Regressor (Winner - v1.0.0)** 🏆 | **0.557 m** | **1.260 m** | **1.128 m** | **+46.1%** | **+23.0%** |
+| Model Architecture | Status | Vertical Mean Error (m) | Vertical RMS Error (m) | Stage 2 Hybrid 3D Mean (m) | In-Fold Vertical Gain vs Baseline | Role & Status |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Stage 1 Physics Baseline** | **Production Standard** | **1.033 m** | **1.686 m** | **1.465 m** | **Reference Baseline** | **Locked Production Standard** |
+| **Stage 3 Kalman Smoothing** | **Production Standard** | **1.031 m** | **1.679 m** | **1.461 m** | **+0.4%** | **Locked Production Standard** |
+| **RTS Optimal Smoother** | **Production (Offline)**| **1.016 m** | **1.639 m** | **1.442 m** | **+2.8%** | **Offline Post-Processing ($p<10^{-5}$)** |
+| **CatBoost Regressor** | *Research* | 0.802 m | 1.387 m | 1.303 m | +22.4% | Candidate model |
+| **Multi-Model Ensemble** | *Research* | 0.725 m | 1.345 m | 1.238 m | +29.8% | Candidate ensemble |
+| **XGBoost Regressor** | *Research* | 0.698 m | 1.326 m | 1.218 m | +32.4% | Earlier research model |
+| **LightGBM Regressor (v1.0.0)** | *Experimental (Opt-in)*| 0.557 m | 1.260 m | 1.128 m | +46.1% (In-Fold) | Opt-in research tool (`--enable-experimental-ml`) |
+
+> [!NOTE]
+> **Audit Reversal Note on Stage 2 ML:** While LightGBM achieved 0.557 m vertical mean in-sample, statistical auditing proved that unconstrained tree models degrade vertical accuracy out-of-fold (+15.01 cm, $p = 1.98 \times 10^{-20}$). Stage 1 Physics Baseline + Stage 3 Kalman/RTS are locked as the production standard.
 
 ### 7.2 Drive-by-Drive Accuracy Breakdown
 
@@ -192,7 +200,7 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
 | **Stage 1 Physics Vert RMS** | 0.769 m | 0.849 m | 2.835 m | **1.686 m** |
 | **XGBoost Vert Mean Error** | 0.588 m | 0.247 m | 1.465 m | **0.698 m** |
 | **LightGBM Vert Mean Error**| **0.192 m** | **0.208 m** | **1.407 m** | **0.557 m** |
-| **Stage 2 Hybrid 3D Mean** | **0.567 m** | **0.610 m** | **2.406 m** | **1.128 m** |
+| **Stage 2 Hybrid 3D Mean (In-Fold)** | **0.567 m** | **0.610 m** | **2.406 m** | **1.128 m** |
 | **Total Error Reduction vs SPP** | 🥇 **-96.2%** | 🥇 **-94.6%** | 🥇 **-76.5%** | 🥇 **-89.6%** |
 
 ---

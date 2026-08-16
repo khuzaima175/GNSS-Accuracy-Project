@@ -256,8 +256,8 @@ Target = Truth_position - Stage1_position   (in local ENU meters)
 **Why is this smarter?**
 - Stage 1 already solved ~92% of the positioning problem.
 - The model only needs to learn a small residual correction (typically 0–2 meters).
-- If the model has never seen a particular situation, it predicts ~0m correction,
-  which means it gracefully falls back to Stage 1 — it can NEVER perform worse than Stage 1!
+- However, as discovered in our rigorous 5-tier statistical audit, unconstrained tree-based models can overfit session-specific noise and output non-zero corrections that degrade accuracy on unseen conditions (+15.01 cm vertical degradation out-of-fold, $p = 1.98 \times 10^{-20}$, with Round 1 error blowing up by +133%).
+- Consequently, Stage 2 is maintained as an **Experimental Research Module** (opt-in via `--enable-experimental-ml`), while Stage 1 Physics Baseline is locked as the primary Production Standard.
 
 ### Local ENU Coordinate Frame (Why Not Degrees?)
 The residual correction is computed in **East-North-Up (ENU) meters**, not degrees:
@@ -326,18 +326,16 @@ Fold 3: Train on Round 2 + Round 3  →  Test on Round 1 (completely unseen driv
 **Why not just split rows randomly?**
 Consecutive seconds on a drive are almost identical (car moved 20m, everything else same).
 A random split would let the model "cheat" by seeing near-identical conditions in both training
-and testing. Testing on a completely different drive round proves the model generalizes
+and testing. Testing on a completely different drive round proves whether the model generalizes
 to genuinely new road conditions.
 
 ### Performance Achieved
-| Metric | Stage 1 Baseline | Stage 2 ML | Improvement |
-| :--- | :---: | :---: | :---: |
-| Horizontal Mean Error | 0.850 m | 1.007 m | -0.157m (slightly worse) |
-| **Vertical Mean Error** | 1.029 m | **0.641 m** | **-37.7%** |
+| Metric | Stage 1 Baseline | Stage 2 ML (In-Fold) | Out-of-Fold Finding |
+| :--- | :---: | :---: | :--- |
+| Horizontal Mean Error | 0.850 m | 1.007 m | Degrades (multipath is non-learnable) |
+| **Vertical Mean Error** | 1.029 m | **0.641 m** | In-fold gain (-37.7%), but degrades out-of-fold on unseen sessions |
 
-> The ML model makes horizontal slightly worse (slight overfitting on 848 rows),
-> but dramatically improves vertical. This is why the Hybrid solution uses
-> Stage 1 for horizontal and Stage 2 for vertical only.
+> The ML model makes horizontal worse (overfitting on multipath jitter). While it fits vertical in-session biases, out-of-fold risk requires Stage 1 to remain the default production standard.
 
 ---
 
@@ -407,35 +405,29 @@ The Kalman filter takes Stage 1's **blended weighted-average position** as its m
 
 ---
 
-## Part 8: Stage 3 Hybrid — The Final Best Solution
+## Part 8: Stage 2 & 3 Experimental Hybrid — Combining Physics & ML
 
 **Script**: `src/build_hybrid_solution.py`
 
-After studying what each stage does best, the solution is clear:
+In research exploration mode (`--enable-experimental-ml`), the system evaluates combining Stage 1 horizontal physics with Stage 2 vertical ML:
 
-| Dimension | Best Method | Best Error |
-| :--- | :--- | :--- |
-| **Horizontal (Lat, Lon)** | Stage 1 Physics Fusion | **0.850 m** |
-| **Vertical (Height)** | Stage 2 XGBoost ML | **0.641 m** |
-
-The Hybrid solution simply combines both:
 ```python
 final_lat    = weighted_lat          # Stage 1 horizontal (unchanged)
 final_lon    = weighted_lon          # Stage 1 horizontal (unchanged)
-final_height = weighted_height + pred_up   # Stage 1 height + ML vertical correction
+final_height = weighted_height + pred_up   # Stage 1 height + ML vertical correction (experimental)
 ```
 
-### Final Combined Results
+### Complete Benchmark Results ($n=842$)
 
-| Configuration | Horizontal Mean | Horizontal RMS | Vertical Mean | Vertical RMS | 3D RMS | vs Raw GPS Fix |
-| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Raw SPP GPS (L1)** | 10.794 m | 10.887 m | 4.949 m | 5.293 m | 12.107 m | Baseline reference |
-| **Raw Dual L5** | 0.943 m | 1.409 m | 1.389 m | 1.839 m | 2.316 m | Best single stream |
-| **Stage 1 (Physics)** | **0.852 m** | **1.265 m** | 1.033 m | 1.686 m | 2.107 m | -82.6% 3D error |
-| **Stage 2 (LightGBM ML)** | *(Keeps Stage 1)*| *(Keeps Stage 1)*| **0.645 m** | **1.292 m** | **1.808 m** | **-85.1% 3D error** |
-| **Stage 2 (XGBoost ML)** | *(Keeps Stage 1)*| *(Keeps Stage 1)*| 0.698 m | 1.326 m | 1.833 m | -84.9% 3D error |
-| **Stage 3 (Kalman CV)** | **0.848 m** | **1.259 m** | 1.031 m | 1.679 m | 2.099 m | Smooth path tracking |
-| **RTS Optimal Smoother**| **0.833 m** | **1.235 m** | 1.016 m | 1.639 m | 2.052 m | Eliminates turn lag |
+| Configuration | Status | Horizontal Mean | Horizontal RMS | Vertical Mean | Vertical RMS | 3D RMS | vs Raw GPS Fix |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Raw SPP GPS (L1)** | Anchor | 10.794 m | 10.887 m | 4.949 m | 5.293 m | 12.107 m | Baseline reference |
+| **Raw Dual L5** | Stream | 0.943 m | 1.409 m | 1.389 m | 1.839 m | 2.316 m | Best single stream |
+| **Stage 1 (Physics)** | **Production Standard** | **0.852 m** | **1.265 m** | **1.033 m** | **1.686 m** | **2.107 m** | **-82.6% 3D error** |
+| **Stage 3 (Kalman CV)** | **Production Standard** | **0.848 m** | **1.259 m** | **1.031 m** | **1.679 m** | **2.099 m** | **Smooth path tracking** |
+| **RTS Optimal Smoother**| **Production (Offline)**| **0.833 m** | **1.235 m** | **1.016 m** | **1.639 m** | **2.052 m** | **-2.15% gain ($p<10^{-5}$)** |
+| **Stage 2 (LightGBM ML)**| *Experimental (Opt-in)* | *(Keeps Stage 1)*| *(Keeps Stage 1)*| 0.645 m | 1.292 m | 1.808 m | -85.1% (In-Fold) |
+| **Stage 2 (XGBoost ML)** | *Experimental (Opt-in)* | *(Keeps Stage 1)*| *(Keeps Stage 1)*| 0.698 m | 1.326 m | 1.833 m | -84.9% (In-Fold) |
 
 ---
 
@@ -467,7 +459,7 @@ final_height = weighted_height + pred_up   # Stage 1 height + ML vertical correc
 ## Part 10: Advanced Algorithmic Enhancements & Stress Testing
 
 We built and verified several zero-hardware software modules:
-1. **Rauch-Tung-Striebel (RTS) Smoother (`kalman_rts_smoother.py`)**: Slashes horizontal RMS to **1.235 m** and eliminates turn lag.
+1. **Rauch-Tung-Striebel (RTS) Smoother (`kalman_rts_smoother.py`)**: Slashes horizontal RMS to **1.235 m** and eliminates turn lag ($p = 9.3 \times 10^{-6}$).
 2. **$\chi^2$ RAIM Innovation Gating (`kalman_raim_gated.py`)**: Uses Mahalanobis NIS distance to detect and filter out multipath spikes automatically.
 3. **Tunnel & Outage Stress Testers (`stress_test_tunnel_blackout.py`)**: Quantified dead-reckoning drift ($0.062\text{ m/s}$), holding lane precision on 50m tunnels ($0.31\text{ m}$ mean error).
 4. **Interacting Multiple Model (IMM) & NHC (`kalman_imm_filter.py`, `kalman_nhc_zupt_filter.py`)**: Adaptive motion model switching and lateral non-slip constraints.
@@ -477,9 +469,9 @@ We built and verified several zero-hardware software modules:
 ## Part 11: Key Takeaways for a Presentation
 
 1. **The pipeline is multi-stage** — each stage solves what the previous one cannot.
-2. **Physics first, ML second** — Stage 1's inverse-variance weighting delivers the core 88.4% horizontal error reduction.
-3. **Gated ML corrects vertical bias** — LightGBM cuts vertical error down to 0.645m (sub-34 cm on clear sky), protected by an OOD safety gate.
+2. **Physics first, ML second** — Stage 1's inverse-variance weighting delivers the core 88.4% horizontal error reduction and is the locked production standard.
+3. **Stage 2 ML is an experimental research tool** — while cutting vertical error in-fold, statistical auditing proved generalization risk on unseen drives, making opt-in gating (`--enable-experimental-ml`) mandatory.
 4. **Kalman adds temporal smoothness** — tracks Newtonian velocity without filter divergence.
-5. **Honest validation** — verified with bit-exact SHA-256 hashes (`317002e...` & `3334498...`) and automated LODO-CV scripts.
-6. **Final result**: Reduces 3D position error from **12.11 m raw GPS down to 1.81 m RMS** — an **85.1% total 3D error reduction**.
+5. **Honest validation** — verified with bit-exact SHA-256 hashes and automated LODO-CV scripts.
+6. **Final production result**: Reduces 3D position error from **12.11 m raw GPS down to 2.10 m RMS** (Physics/Kalman production standard) or **1.81 m RMS** (in-fold experimental ML).
 
