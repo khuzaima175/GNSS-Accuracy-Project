@@ -40,30 +40,17 @@ for p in [_CURR_DIR, _ROOT_DIR]:
 import numpy as np
 import pandas as pd
 
-try:
-    from gnss_utils import (
-        horizontal_distance_m,
-        latlon_to_local_enu,
-        local_enu_to_latlon,
-        geodetic_to_ecef,
-        ecef_to_geodetic
-    )
-    from kalman_imm_filter import imm_filter_track
-    from kalman_nhc_zupt_filter import nhc_zupt_kalman_track
-    from kalman_raim_gated import raim_gated_kalman_track
-    from kalman_rts_smoother import rts_smooth_track
-except ImportError:
-    from src.gnss_utils import (
-        horizontal_distance_m,
-        latlon_to_local_enu,
-        local_enu_to_latlon,
-        geodetic_to_ecef,
-        ecef_to_geodetic
-    )
-    from src.kalman_imm_filter import imm_filter_track
-    from src.kalman_nhc_zupt_filter import nhc_zupt_kalman_track
-    from src.kalman_raim_gated import raim_gated_kalman_track
-    from src.kalman_rts_smoother import rts_smooth_track
+from gnss_utils import (
+    horizontal_distance_m,
+    latlon_to_local_enu,
+    local_enu_to_latlon,
+    geodetic_to_ecef,
+    ecef_to_geodetic
+)
+from kalman_imm_filter import imm_filter_track
+from kalman_nhc_zupt_filter import nhc_zupt_kalman_track
+from kalman_raim_gated import raim_gated_kalman_track
+from kalman_rts_smoother import rts_smooth_track
 
 
 def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.0, enable_experimental_ml=False):
@@ -152,7 +139,8 @@ def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.
     ref_h   = df["hybrid_height"].iloc[0]
 
     east, north, up = latlon_to_local_enu(w_lat, w_lon, df["hybrid_height"].to_numpy(), ref_lat, ref_lon, ref_h)
-    dt_arr = np.insert(df["timestamp_utc"].diff().dt.total_seconds().to_numpy()[1:], 0, 1.0)
+    ts_series = pd.to_datetime(df["timestamp_utc"])
+    dt_arr = np.insert(ts_series.diff().dt.total_seconds().to_numpy()[1:], 0, 1.0)
 
     # Measurement noise variance R
     if all(c in df.columns for c in ["b2b_std_x", "b2b_std_y", "b2b_std_z",

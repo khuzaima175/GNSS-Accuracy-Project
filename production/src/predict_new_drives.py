@@ -36,30 +36,17 @@ for p in [_CURR_DIR, _ROOT_DIR]:
 from gnss_utils import horizontal_distance_m, bearing_deg
 
 # Import pipeline dependencies
-try:
-    from parse_gnss_log import parse_file
-    from extract_satellite_features import extract_satellite_features
-    from train_fusion_model import FEATURE_COLUMNS
-    from build_baseline_estimate import (
-        load_full_source, nearest_merge, epoch_variance,
-        geodetic_to_ecef, ecef_to_geodetic,
-        FALLBACK_STD_M, SPP_FIXED_STD_M,
-    )
-    from kalman_refine import (
-        kalman_filter_track, latlon_to_local_enu, local_enu_to_latlon,
-    )
-except ImportError:
-    from production.src.parse_gnss_log import parse_file
-    from production.src.extract_satellite_features import extract_satellite_features
-    from production.src.train_fusion_model import FEATURE_COLUMNS
-    from production.src.build_baseline_estimate import (
-        load_full_source, nearest_merge, epoch_variance,
-        geodetic_to_ecef, ecef_to_geodetic,
-        FALLBACK_STD_M, SPP_FIXED_STD_M,
-    )
-    from production.src.kalman_refine import (
-        kalman_filter_track, latlon_to_local_enu, local_enu_to_latlon,
-    )
+from parse_gnss_log import parse_file
+from extract_satellite_features import extract_satellite_features
+from train_fusion_model import FEATURE_COLUMNS
+from build_baseline_estimate import (
+    load_full_source, nearest_merge, epoch_variance,
+    geodetic_to_ecef, ecef_to_geodetic,
+    FALLBACK_STD_M, SPP_FIXED_STD_M,
+)
+from kalman_refine import (
+    kalman_filter_track, latlon_to_local_enu, local_enu_to_latlon,
+)
 
 
 
@@ -159,12 +146,18 @@ def build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv, tolerance_s
     merged = merged.sort_values("timestamp_utc").reset_index(drop=True)
 
     # Pairwise deltas
-    merged["d_spp_b2b_m"] = merged.apply(
-        lambda r: horizontal_distance_m(r.spp_lat, r.spp_lon, r.b2b_lat, r.b2b_lon), axis=1)
-    merged["d_spp_l5_m"] = merged.apply(
-        lambda r: horizontal_distance_m(r.spp_lat, r.spp_lon, r.l5_lat, r.l5_lon), axis=1)
-    merged["d_b2b_l5_m"] = merged.apply(
-        lambda r: horizontal_distance_m(r.b2b_lat, r.b2b_lon, r.l5_lat, r.l5_lon), axis=1)
+    merged["d_spp_b2b_m"] = [
+        horizontal_distance_m(merged["spp_lat"].iloc[i], merged["spp_lon"].iloc[i], merged["b2b_lat"].iloc[i], merged["b2b_lon"].iloc[i])
+        for i in range(len(merged))
+    ]
+    merged["d_spp_l5_m"] = [
+        horizontal_distance_m(merged["spp_lat"].iloc[i], merged["spp_lon"].iloc[i], merged["l5_lat"].iloc[i], merged["l5_lon"].iloc[i])
+        for i in range(len(merged))
+    ]
+    merged["d_b2b_l5_m"] = [
+        horizontal_distance_m(merged["b2b_lat"].iloc[i], merged["b2b_lon"].iloc[i], merged["l5_lat"].iloc[i], merged["l5_lon"].iloc[i])
+        for i in range(len(merged))
+    ]
     if all(c in merged.columns for c in ["spp_height", "b2b_height", "l5_height"]):
         merged["dv_spp_b2b_m"] = (merged["spp_height"] - merged["b2b_height"]).abs()
         merged["dv_spp_l5_m"] = (merged["spp_height"] - merged["l5_height"]).abs()
@@ -173,7 +166,8 @@ def build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv, tolerance_s
     # Dynamics from SPP consecutive epochs
     lat = merged["spp_lat"].to_numpy()
     lon = merged["spp_lon"].to_numpy()
-    dt = merged["timestamp_utc"].diff().dt.total_seconds().to_numpy()[1:]
+    ts_series = pd.to_datetime(merged["timestamp_utc"])
+    dt = ts_series.diff().dt.total_seconds().to_numpy()[1:]
     dt[dt == 0] = np.nan
 
     dist = np.array([horizontal_distance_m(lat[i], lon[i], lat[i+1], lon[i+1]) for i in range(len(lat) - 1)])
