@@ -29,7 +29,7 @@ from pathlib import Path
 
 # Ensure UTF-8 output on Windows consoles
 if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    getattr(sys.stdout, "reconfigure")(encoding="utf-8", errors="replace")
 
 import numpy as np
 import pandas as pd
@@ -79,8 +79,14 @@ def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.
         var_l5  = ((df["l5_std_x"]**2  + df["l5_std_y"]**2  + df["l5_std_z"]**2)/3.0).clip(lower=1e-4).to_numpy() if "l5_std_x" in df.columns else np.full(n, 0.16)
 
         w_spp = 1.0 / var_spp
-        print("\n--- STAGE 1: Computing 3D ECEF Inverse-Variance Physics Fusion ---")
-        fx, fy, fz = calculate_ecef_inverse_variance(df)
+        w_b2b = 1.0 / var_b2b
+        w_l5  = 1.0 / var_l5
+        w_tot = w_spp + w_b2b + w_l5
+
+        fx = (w_spp * spp_x + w_b2b * b2b_x + w_l5 * l5_x) / w_tot
+        fy = (w_spp * spp_y + w_b2b * b2b_y + w_l5 * l5_y) / w_tot
+        fz = (w_spp * spp_z + w_b2b * b2b_z + w_l5 * l5_z) / w_tot
+
         w_lat, w_lon, w_h = ecef_to_geodetic(fx, fy, fz)
         df["weighted_lat"] = w_lat
         df["weighted_lon"] = w_lon

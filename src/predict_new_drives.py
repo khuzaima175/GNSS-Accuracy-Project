@@ -26,6 +26,11 @@ import joblib
 import numpy as np
 import pandas as pd
 from pathlib import Path
+
+_CURR_DIR = str(Path(__file__).resolve().parent)
+if _CURR_DIR not in sys.path:
+    sys.path.insert(0, _CURR_DIR)
+
 from gnss_utils import horizontal_distance_m, bearing_deg
 
 # Import pipeline dependencies
@@ -77,9 +82,9 @@ def parse_and_extract_features(folder_path, spp_file, b2b_file, l5_file):
             df = pd.read_csv(in_file)
             df.to_csv(out_csv, index=False)
         else:
-            df, fmt = parse_file(in_file)
-            if df is not None:
-                df.to_csv(out_csv, index=False)
+            parsed_df, fmt = parse_file(in_file)
+            if isinstance(parsed_df, pd.DataFrame):
+                parsed_df.to_csv(out_csv, index=False)
             else:
                 print(f"  [WARN] Could not parse raw log: {in_file}")
     
@@ -104,8 +109,9 @@ def load_full_source_for_prediction(path, prefix):
             keep.append(col)
 
     df = df[keep].copy()
-    rename_map = {c: f"{prefix}_{c}" for c in keep if c != "timestamp_utc"}
-    return df.rename(columns=rename_map)
+    rename_map = {str(c): f"{prefix}_{c}" for c in keep if c != "timestamp_utc"}
+    df.columns = [rename_map.get(str(c), str(c)) for c in df.columns]
+    return df
 
 
 def build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv, tolerance_seconds=1.0):
@@ -119,11 +125,10 @@ def build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv, tolerance_s
             "timestamp_utc": spp["timestamp_utc"],
             "snr_mean": 38.0,
             "snr_std": 4.0,
-            "snr_max": 45.0,
-            "num_low_elev_sats": 0,
-            "num_high_snr_sats": 8,
-            "pdop": 1.2,
-            "vdop": 0.8
+            "sat_count": spp["spp_num_sats"] if "spp_num_sats" in spp.columns else 12,
+            "mean_elevation": 45.0,
+            "low_elev_count": 0,
+            "geom_variance": 0.05
         })
     else:
         sat = pd.read_csv(sat_csv, parse_dates=["timestamp_utc"])
@@ -194,6 +199,7 @@ def build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv, tolerance_s
     w_lat, w_lon, w_h = ecef_to_geodetic(wx, wy, wz)
     merged["weighted_lat"], merged["weighted_lon"], merged["weighted_height"] = w_lat, w_lon, w_h
 
+    from typing import cast
     # Merge sat features
     sat["timestamp_utc"] = pd.to_datetime(sat["timestamp_utc"], utc=True)
     merged["timestamp_utc"] = pd.to_datetime(merged["timestamp_utc"], utc=True)
@@ -202,7 +208,7 @@ def build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv, tolerance_s
         sat,
         on="timestamp_utc",
         direction="nearest",
-        tolerance=pd.Timedelta(seconds=1.0)
+        tolerance=cast(pd.Timedelta, pd.Timedelta(seconds=1.0))
     )
 
     return merged

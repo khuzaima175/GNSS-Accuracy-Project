@@ -29,7 +29,7 @@ from pathlib import Path
 
 # Ensure UTF-8 output on Windows consoles
 if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    getattr(sys.stdout, "reconfigure")(encoding="utf-8", errors="replace")
 
 import numpy as np
 import pandas as pd
@@ -47,7 +47,7 @@ from kalman_raim_gated import raim_gated_kalman_track
 from kalman_rts_smoother import rts_smooth_track
 
 
-def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.0):
+def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.0, enable_experimental_ml=False):
     """Processes any raw, aligned, or baseline GNSS dataset through the Grand Master pipeline."""
     print("=" * 80)
     print(" 🚀 EXECUTING GNSS GRAND MASTER UNIFIED PIPELINE (v2.0)")
