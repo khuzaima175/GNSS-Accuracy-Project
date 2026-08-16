@@ -111,8 +111,8 @@ def load_full_source_for_prediction(path, prefix):
             keep.append(col)
 
     df = df[keep].copy()
-    rename_map = {str(c): f"{prefix}_{c}" for c in keep if c != "timestamp_utc"}
-    df.columns = [rename_map.get(str(c), str(c)) for c in df.columns]
+    rename_map = {c: f"{prefix}_{c}" for c in keep if c != "timestamp_utc"}
+    df.columns = [rename_map.get(c, c) for c in df.columns]
     return df
 
 
@@ -208,7 +208,6 @@ def build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv, tolerance_s
     w_lat, w_lon, w_h = ecef_to_geodetic(wx, wy, wz)
     merged["weighted_lat"], merged["weighted_lon"], merged["weighted_height"] = w_lat, w_lon, w_h
 
-    from typing import cast
     # Merge sat features
     sat["timestamp_utc"] = pd.to_datetime(sat["timestamp_utc"], utc=True)
     merged["timestamp_utc"] = pd.to_datetime(merged["timestamp_utc"], utc=True)
@@ -217,7 +216,7 @@ def build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv, tolerance_s
         sat,
         on="timestamp_utc",
         direction="nearest",
-        tolerance=cast(pd.Timedelta, pd.Timedelta(seconds=1.0))
+        tolerance=pd.Timedelta(seconds=1.0)
     )
 
     return merged
