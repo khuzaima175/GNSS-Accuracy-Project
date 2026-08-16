@@ -18,6 +18,7 @@ Processes any raw or clean GNSS drive folder end-to-end:
 
 import os
 import sys
+import argparse
 from pathlib import Path
 
 # Ensure production/src is in sys.path
@@ -30,14 +31,23 @@ if str(PROD_DIR) not in sys.path:
 
 # Import main inference entry points
 from run_grand_master_pipeline import execute_grand_master_pipeline
-from predict_new_drives import main as predict_main
+from predict_new_drives import process_drive_folder
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Master Entry Point for Production GNSS Multi-Stream Pipeline")
+    parser.add_argument("target", nargs="?", default="10 KM/Round 1", help="Path to drive folder or aligned CSV")
+    parser.add_argument("-o", "--output", help="Optional output CSV path", default=None)
+    parser.add_argument("--accel_noise", help="Process noise acceleration std (m/s^2)", type=float, default=2.0)
+    parser.add_argument("--enable-experimental-ml", action="store_true", default=False,
+                        help="Enable experimental Stage 2 ML vertical residual model (Research/Evaluation only)")
+    args = parser.parse_args()
+
     print("========================================================================")
     print("      GNSS MULTI-STREAM GRAND MASTER FUSION & TRACKING PIPELINE (v2.0)  ")
     print("========================================================================")
-    if len(sys.argv) > 1 and sys.argv[1].endswith(".csv"):
-        execute_grand_master_pipeline(sys.argv[1])
+    if args.target.endswith(".csv"):
+        execute_grand_master_pipeline(args.target, output_csv=args.output, accel_noise_std=args.accel_noise,
+                                      enable_experimental_ml=args.enable_experimental_ml)
     else:
-        predict_main()
+        process_drive_folder(args.target, enable_experimental_ml=args.enable_experimental_ml)
 

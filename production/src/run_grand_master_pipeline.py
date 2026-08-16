@@ -95,27 +95,35 @@ def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.
     # =========================================================================
     # STAGE 2: MACHINE LEARNING / HYBRID VERTICAL CORRECTION
     # =========================================================================
-    print("\n--- STAGE 2: Pre-Trained ML Vertical Residual Correction ---")
-    model_path = "models/production_v1/stage2_up.joblib"
-    if os.path.exists(model_path):
-        try:
-            import joblib
-            model_up = joblib.load(model_path)
-            # Check if features are in df
-            from train_fusion_model import FEATURE_COLUMNS
-            if all(c in df.columns for c in FEATURE_COLUMNS):
-                X_feat = df[FEATURE_COLUMNS].fillna(0.0)
-                pred_up = model_up.predict(X_feat)
-                df["hybrid_height"] = w_h + pred_up
-                print(f"  ✓ Applied LightGBM Vertical Residual ML Model ({len(pred_up)} epochs adjusted).")
-            else:
+    print("\n--- STAGE 2: Machine Learning Vertical Residual Correction ---")
+    if enable_experimental_ml:
+        print("  [WARNING] Enabling Stage 2 ML Residual Correction (Experimental Research Module).")
+        print("  Audited out-of-fold performance shows potential vertical degradation on unseen environments.")
+        model_path = "models/production_v1/stage2_up.joblib"
+        if os.path.exists(model_path):
+            try:
+                import joblib
+                model_up = joblib.load(model_path)
+                # Check if features are in df
+                from train_fusion_model import FEATURE_COLUMNS
+                if all(c in df.columns for c in FEATURE_COLUMNS):
+                    X_feat = df[FEATURE_COLUMNS].fillna(0.0)
+                    pred_up = model_up.predict(X_feat)
+                    df["hybrid_height"] = w_h + pred_up
+                    print(f"  ✓ Applied LightGBM Vertical Residual ML Model ({len(pred_up)} epochs adjusted).")
+                else:
+                    df["hybrid_height"] = w_h
+                    print("  • Feature columns missing for Stage 2 ML; preserving physics Stage 1 height.")
+            except Exception as e:
                 df["hybrid_height"] = w_h
-                print("  • Feature columns missing for Stage 2 ML; preserving physics Stage 1 height.")
-        except Exception as e:
+                print(f"  • ML model load bypassed ({e}); preserving physics height.")
+        else:
             df["hybrid_height"] = w_h
-            print(f"  • ML model load bypassed ({e}); preserving physics height.")
+            print("  • Pre-trained model not found; preserving physics Stage 1 height.")
     else:
         df["hybrid_height"] = w_h
+        print("  • Stage 2 ML bypassed by default (Production Standard: Stage 1 Physics Baseline Height).")
+        print("    Pass --enable-experimental-ml to evaluate research residual models.")
 
     # =========================================================================
     # STAGE 3 & 4: IMM MULTI-MODEL + VEHICLE NHC/ZUPT ESTIMATION
@@ -222,9 +230,12 @@ def main():
     parser.add_argument("input_csv", help="Path to input GNSS CSV dataset")
     parser.add_argument("-o", "--output", help="Optional output CSV path", default=None)
     parser.add_argument("--accel_noise", help="Process noise acceleration std (m/s^2)", type=float, default=2.0)
+    parser.add_argument("--enable-experimental-ml", action="store_true", default=False,
+                        help="Enable experimental Stage 2 ML vertical residual model (Research/Evaluation only)")
     args = parser.parse_args()
 
-    execute_grand_master_pipeline(args.input_csv, args.output, accel_noise_std=args.accel_noise)
+    execute_grand_master_pipeline(args.input_csv, args.output, accel_noise_std=args.accel_noise,
+                                  enable_experimental_ml=args.enable_experimental_ml)
 
 
 if __name__ == "__main__":

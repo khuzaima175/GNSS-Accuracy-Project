@@ -272,30 +272,36 @@ def check_feature_confidence(df, metadata):
     return low_confidence
 
 
-def run_pipeline_inference(blind_df, model, metadata):
-    """Runs Stage 2 ML Vertical prediction and Stage 3 Kalman Filtering."""
-    # Ensure all feature columns exist
-    for col in FEATURE_COLUMNS:
-        if col not in blind_df.columns:
-            blind_df[col] = np.nan
+def run_pipeline_inference(blind_df, model=None, metadata=None, enable_experimental_ml=False):
+    """Runs Stage 2 ML Vertical prediction (if enabled) and Stage 3 Kalman Filtering."""
+    if enable_experimental_ml and model is not None and metadata is not None:
+        print("  [WARNING] Enabling Stage 2 ML Residual Correction (Experimental Research Module).")
+        print("  Audited out-of-fold performance shows potential vertical degradation on unseen environments.")
+        # Ensure all feature columns exist
+        for col in FEATURE_COLUMNS:
+            if col not in blind_df.columns:
+                blind_df[col] = np.nan
 
-    X_blind = blind_df[FEATURE_COLUMNS].to_numpy()
-    
-    # 1. Stage 2 Pre-trained ML vertical height prediction
-    pred_up = model.predict(X_blind)
-    
-    # 2. Out-of-Distribution sanity check
-    low_conf = check_feature_confidence(blind_df, metadata)
-    num_low = np.sum(low_conf)
-    if num_low > 0:
-        print(f"  [OOD GATE] Flagged {num_low}/{len(blind_df)} epochs as low confidence. Falling back to Stage 1 height.")
-        pred_up = np.where(low_conf, 0.0, pred_up)
+        X_blind = blind_df[FEATURE_COLUMNS].to_numpy()
+        pred_up = model.predict(X_blind)
         
-    # Stage 2 Hybrid: Horizontal = Stage 1 Physics, Vertical = Stage 1 + ML residual correction
-    blind_df["corrected_lat"] = blind_df["weighted_lat"]
-    blind_df["corrected_lon"] = blind_df["weighted_lon"]
-    blind_df["corrected_height"] = blind_df["weighted_height"] + pred_up
-    blind_df["low_confidence"] = low_conf
+        # Out-of-Distribution sanity check
+        low_conf = check_feature_confidence(blind_df, metadata)
+        num_low = np.sum(low_conf)
+        if num_low > 0:
+            print(f"  [OOD GATE] Flagged {num_low}/{len(blind_df)} epochs as low confidence. Falling back to Stage 1 height.")
+            pred_up = np.where(low_conf, 0.0, pred_up)
+            
+        blind_df["corrected_lat"] = blind_df["weighted_lat"]
+        blind_df["corrected_lon"] = blind_df["weighted_lon"]
+        blind_df["corrected_height"] = blind_df["weighted_height"] + pred_up
+        blind_df["low_confidence"] = low_conf
+    else:
+        print("  • Stage 2 ML bypassed by default (Production Standard: Stage 1 Physics Baseline Height).")
+        blind_df["corrected_lat"] = blind_df["weighted_lat"]
+        blind_df["corrected_lon"] = blind_df["weighted_lon"]
+        blind_df["corrected_height"] = blind_df["weighted_height"]
+        blind_df["low_confidence"] = np.zeros(len(blind_df), dtype=bool)
 
     # 3. Stage 3 Constant-Velocity Kalman Filter
     ref_lat = blind_df["weighted_lat"].iloc[0]
@@ -340,15 +346,10 @@ def clean_temp_parsed(folder_path):
         except OSError: pass
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("Usage: python predict_new_drives.py <new_drive_folder_or_root>")
-        sys.exit(1)
-        
-    target_path = sys.argv[1]
-    
-    # 1. Load pre-trained production model (Strict boundary: no retraining)
-    model, metadata = load_production_model()
+def process_drive_folder(target_path, enable_experimental_ml=False):
+    model, metadata = None, None
+    if enable_experimental_ml:
+        model, metadata = load_production_model()
 
     # Search for directories containing SPP, B2B, and L5 files
     target_dirs = []
@@ -384,8 +385,8 @@ def main():
         blind_df = build_blind_features_with_sat(spp_csv, b2b_csv, l5_csv, sat_csv)
         
         # 3. Pre-trained ML inference & Stage 3 Kalman filtering
-        print("  Applying pre-trained Stage 2 ML height model & Stage 3 Kalman filter...")
-        pred_df = run_pipeline_inference(blind_df, model, metadata)
+        print("  Applying Stage 3 Kalman filter (Stage 1 Physics Baseline Height)..." if not enable_experimental_ml else "  Applying Stage 2 ML height model & Stage 3 Kalman filter...")
+        pred_df = run_pipeline_inference(blind_df, model, metadata, enable_experimental_ml=enable_experimental_ml)
         
         # 4. Save results
         out_csv = os.path.join(drive_dir, "final_corrected_trajectory.csv")
@@ -398,10 +399,21 @@ def main():
             "low_confidence"
         ]
         pred_df[out_cols].to_csv(out_csv, index=False)
-        print(f"  [SUCCESS] Wrote full hybrid trajectory -> {out_csv}")
+        print(f"  [SUCCESS] Wrote trajectory -> {out_csv}")
         
         # 5. Clean up temp files
         clean_temp_parsed(drive_dir)
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Automated GNSS Drive Pipeline Inference")
+    parser.add_argument("target_path", nargs="?", default="10 KM/Round 1", help="Path to drive folder")
+    parser.add_argument("--enable-experimental-ml", action="store_true", default=False,
+                        help="Enable experimental Stage 2 ML vertical residual model (Research/Evaluation only)")
+    args = parser.parse_args()
+
+    process_drive_folder(args.target_path, enable_experimental_ml=args.enable_experimental_ml)
 
 
 if __name__ == "__main__":
