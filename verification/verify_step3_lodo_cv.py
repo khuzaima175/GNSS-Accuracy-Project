@@ -12,6 +12,7 @@ if str(SRC_DIR) not in sys.path:
 
 from train_fusion_model import load_round, local_enu_to_latlon, FEATURE_COLUMNS, HAVE_XGB
 from kalman_refine import kalman_filter_track
+from kalman_rts_smoother import rts_smooth_track
 
 try:
     from lightgbm import LGBMRegressor
@@ -128,7 +129,7 @@ def main():
         t_lon = test_df["truth_lon"].to_numpy()
         t_h = test_df["truth_height"].to_numpy()
 
-        # Compute Stage 3 Kalman Filtering on Stage 1 Baseline
+        # Compute Stage 3 Kalman Filtering and RTS Smoothing
         from gnss_utils import latlon_to_local_enu
         ref_lat, ref_lon, ref_h = test_df["weighted_lat"].iloc[0], test_df["weighted_lon"].iloc[0], test_df["weighted_height"].iloc[0]
         e, n_pos, u = latlon_to_local_enu(
@@ -150,6 +151,9 @@ def main():
         ke, kn, ku = kalman_filter_track(e, n_pos, u, r_var, dt_arr)
         klat, klon, kheight = local_enu_to_latlon(ke, kn, ku, ref_lat, ref_lon, ref_h)
 
+        se, sn, su, _, _, _ = rts_smooth_track(e, n_pos, u, r_var, dt_arr, accel_noise_std=2.0)["rts"]
+        slat, slon, sheight = local_enu_to_latlon(se, sn, su, ref_lat, ref_lon, ref_h)
+
         # Compute per-epoch horizontal errors
         err_spp_h = np.array([horiz_dist(test_df["spp_lat"].iloc[i], test_df["spp_lon"].iloc[i], t_lat[i], t_lon[i]) for i in range(n_epochs)])
         err_b2b_h = np.array([horiz_dist(test_df["b2b_lat"].iloc[i], test_df["b2b_lon"].iloc[i], t_lat[i], t_lon[i]) for i in range(n_epochs)])
@@ -157,6 +161,7 @@ def main():
         err_s1_h  = test_df["weighted_horizontal_error_m"].to_numpy()
         err_s2_h  = np.array([horiz_dist(c_lat[i], c_lon[i], t_lat[i], t_lon[i]) for i in range(n_epochs)])
         err_s3_h  = np.array([horiz_dist(klat[i], klon[i], t_lat[i], t_lon[i]) for i in range(n_epochs)])
+        err_rts_h = np.array([horiz_dist(slat[i], slon[i], t_lat[i], t_lon[i]) for i in range(n_epochs)])
 
         # Compute per-epoch vertical errors
         err_spp_v = np.abs(test_df["spp_height"].to_numpy() - t_h)
@@ -165,14 +170,15 @@ def main():
         err_s1_v  = test_df["weighted_vertical_error_m"].to_numpy()
         err_s2_v  = np.abs(c_height - t_h)
         err_s3_v  = np.abs(kheight - t_h)
+        err_rts_v = np.abs(sheight - t_h)
 
         res = {
             "round": test_idx,
             "n_epochs": n_epochs,
             "err_spp_h": err_spp_h, "err_b2b_h": err_b2b_h, "err_l5_h": err_l5_h,
-            "err_s1_h": err_s1_h, "err_s2_h": err_s2_h, "err_s3_h": err_s3_h,
+            "err_s1_h": err_s1_h, "err_s2_h": err_s2_h, "err_s3_h": err_s3_h, "err_rts_h": err_rts_h,
             "err_spp_v": err_spp_v, "err_b2b_v": err_b2b_v, "err_l5_v": err_l5_v,
-            "err_s1_v": err_s1_v, "err_s2_v": err_s2_v, "err_s3_v": err_s3_v,
+            "err_s1_v": err_s1_v, "err_s2_v": err_s2_v, "err_s3_v": err_s3_v, "err_rts_v": err_rts_v,
         }
         results.append(res)
 
@@ -184,6 +190,7 @@ def main():
         print(f"Stage 1 Physics:           {err_s1_h.mean():.3f} m / {calc_rms(err_s1_h):.3f} m      {err_s1_v.mean():.3f} m / {calc_rms(err_s1_v):.3f} m")
         print(f"Stage 2 ML ({args.model.upper()}):         {err_s2_h.mean():.3f} m / {calc_rms(err_s2_h):.3f} m      {err_s2_v.mean():.3f} m / {calc_rms(err_s2_v):.3f} m")
         print(f"Stage 3 Kalman (CV):       {err_s3_h.mean():.3f} m / {calc_rms(err_s3_h):.3f} m      {err_s3_v.mean():.3f} m / {calc_rms(err_s3_v):.3f} m")
+        print(f"RTS Smoother:              {err_rts_h.mean():.3f} m / {calc_rms(err_rts_h):.3f} m      {err_rts_v.mean():.3f} m / {calc_rms(err_rts_v):.3f} m")
 
     # Pooled weighted RMS across all 3 rounds
     all_spp_h = np.concatenate([r["err_spp_h"] for r in results])
@@ -192,6 +199,7 @@ def main():
     all_s1_h  = np.concatenate([r["err_s1_h"]  for r in results])
     all_s2_h  = np.concatenate([r["err_s2_h"]  for r in results])
     all_s3_h  = np.concatenate([r["err_s3_h"]  for r in results])
+    all_rts_h = np.concatenate([r["err_rts_h"] for r in results])
 
     all_spp_v = np.concatenate([r["err_spp_v"] for r in results])
     all_b2b_v = np.concatenate([r["err_b2b_v"] for r in results])
@@ -199,6 +207,7 @@ def main():
     all_s1_v  = np.concatenate([r["err_s1_v"]  for r in results])
     all_s2_v  = np.concatenate([r["err_s2_v"]  for r in results])
     all_s3_v  = np.concatenate([r["err_s3_v"]  for r in results])
+    all_rts_v = np.concatenate([r["err_rts_v"] for r in results])
 
     total_epochs = sum([r["n_epochs"] for r in results])
 
@@ -210,8 +219,8 @@ def main():
     print(f"Stage 1 Physics:           {all_s1_h.mean():.3f} m / {calc_rms(all_s1_h):.3f} m      {all_s1_v.mean():.3f} m / {calc_rms(all_s1_v):.3f} m")
     print(f"Stage 2 ML ({args.model.upper()}):         {all_s2_h.mean():.3f} m / {calc_rms(all_s2_h):.3f} m      {all_s2_v.mean():.3f} m / {calc_rms(all_s2_v):.3f} m")
     print(f"Stage 3 Kalman (CV):       {all_s3_h.mean():.3f} m / {calc_rms(all_s3_h):.3f} m      {all_s3_v.mean():.3f} m / {calc_rms(all_s3_v):.3f} m")
+    print(f"RTS Smoother:              {all_rts_h.mean():.3f} m / {calc_rms(all_rts_h):.3f} m      {all_rts_v.mean():.3f} m / {calc_rms(all_rts_v):.3f} m")
 
 
 if __name__ == "__main__":
     main()
-
