@@ -28,23 +28,38 @@ import pandas as pd
 from pathlib import Path
 
 _CURR_DIR = str(Path(__file__).resolve().parent)
-if _CURR_DIR not in sys.path:
-    sys.path.insert(0, _CURR_DIR)
+_ROOT_DIR = str(Path(__file__).resolve().parent.parent)
+for p in [_CURR_DIR, _ROOT_DIR]:
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 from gnss_utils import horizontal_distance_m, bearing_deg
 
 # Import pipeline dependencies
-from parse_gnss_log import parse_file
-from extract_satellite_features import extract_satellite_features
-from train_fusion_model import FEATURE_COLUMNS
-from build_baseline_estimate import (
-    load_full_source, nearest_merge, epoch_variance,
-    geodetic_to_ecef, ecef_to_geodetic,
-    FALLBACK_STD_M, SPP_FIXED_STD_M,
-)
-from kalman_refine import (
-    kalman_filter_track, latlon_to_local_enu, local_enu_to_latlon,
-)
+try:
+    from parse_gnss_log import parse_file
+    from extract_satellite_features import extract_satellite_features
+    from train_fusion_model import FEATURE_COLUMNS
+    from build_baseline_estimate import (
+        load_full_source, nearest_merge, epoch_variance,
+        geodetic_to_ecef, ecef_to_geodetic,
+        FALLBACK_STD_M, SPP_FIXED_STD_M,
+    )
+    from kalman_refine import (
+        kalman_filter_track, latlon_to_local_enu, local_enu_to_latlon,
+    )
+except ImportError:
+    from production.src.parse_gnss_log import parse_file
+    from production.src.extract_satellite_features import extract_satellite_features
+    from production.src.train_fusion_model import FEATURE_COLUMNS
+    from production.src.build_baseline_estimate import (
+        load_full_source, nearest_merge, epoch_variance,
+        geodetic_to_ecef, ecef_to_geodetic,
+        FALLBACK_STD_M, SPP_FIXED_STD_M,
+    )
+    from production.src.kalman_refine import (
+        kalman_filter_track, latlon_to_local_enu, local_enu_to_latlon,
+    )
 
 
 

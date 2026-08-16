@@ -31,20 +31,39 @@ from pathlib import Path
 if hasattr(sys.stdout, "reconfigure"):
     getattr(sys.stdout, "reconfigure")(encoding="utf-8", errors="replace")
 
+_CURR_DIR = str(Path(__file__).resolve().parent)
+_ROOT_DIR = str(Path(__file__).resolve().parent.parent)
+for p in [_CURR_DIR, _ROOT_DIR]:
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
 import numpy as np
 import pandas as pd
 
-from gnss_utils import (
-    horizontal_distance_m,
-    latlon_to_local_enu,
-    local_enu_to_latlon,
-    geodetic_to_ecef,
-    ecef_to_geodetic
-)
-from kalman_imm_filter import imm_filter_track
-from kalman_nhc_zupt_filter import nhc_zupt_kalman_track
-from kalman_raim_gated import raim_gated_kalman_track
-from kalman_rts_smoother import rts_smooth_track
+try:
+    from gnss_utils import (
+        horizontal_distance_m,
+        latlon_to_local_enu,
+        local_enu_to_latlon,
+        geodetic_to_ecef,
+        ecef_to_geodetic
+    )
+    from kalman_imm_filter import imm_filter_track
+    from kalman_nhc_zupt_filter import nhc_zupt_kalman_track
+    from kalman_raim_gated import raim_gated_kalman_track
+    from kalman_rts_smoother import rts_smooth_track
+except ImportError:
+    from src.gnss_utils import (
+        horizontal_distance_m,
+        latlon_to_local_enu,
+        local_enu_to_latlon,
+        geodetic_to_ecef,
+        ecef_to_geodetic
+    )
+    from src.kalman_imm_filter import imm_filter_track
+    from src.kalman_nhc_zupt_filter import nhc_zupt_kalman_track
+    from src.kalman_raim_gated import raim_gated_kalman_track
+    from src.kalman_rts_smoother import rts_smooth_track
 
 
 def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.0, enable_experimental_ml=False):

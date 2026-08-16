@@ -1,10 +1,15 @@
 {
     "python.analysis.extraPaths": [
+        "${workspaceFolder}",
         "${workspaceFolder}/src",
         "${workspaceFolder}/production/src"
     ],
     "python.autoComplete.extraPaths": [
+        "${workspaceFolder}",
         "${workspaceFolder}/src",
         "${workspaceFolder}/production/src"
-    ]
+    ],
+    "python.analysis.diagnosticSeverityOverrides": {
+        "reportMissingImports": "none"
+    }
 }
