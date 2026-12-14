@@ -19,6 +19,7 @@ This directory contains the official deliverable package, production software bi
 
 | File Name | Description |
 | :--- | :--- |
+| **[GNSS_Signal_Fusion_Technical_Report.pdf](GNSS_Signal_Fusion_Technical_Report.pdf)** | **Audited Technical Report PDF** matching the 5-tier audit, RTS benchmarks, and conformal calibration results. |
 | **[README.md](../README.md)** | Root project documentation, system architecture, dataset verification, and script reference table. |
 | **[production/README.md](../production/README.md)** | Dedicated manual for the standalone production deployment package and CLI runner. |
 | **[MASTER_PROJECT_COMPREHENSIVE_REPORT.md](../MASTER_PROJECT_COMPREHENSIVE_REPORT.md)** | Complete comprehensive technical design report with 5-Tier statistical audit addendum. |

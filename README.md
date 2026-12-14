@@ -99,10 +99,14 @@ All numbers below are reproduced directly by [`verification/verify_step3_lodo_cv
 | :---: | :---: |
 | ![RTS Smoother Comparison](results/rts_smoother_comparison.png) | ![RTS Turn Zoom Comparison](results/rts_trajectory_zoom_comparison.png) |
 
-### 5-Tier Statistical Validity & Tunnel Blackout Resilience
-| 5-Tier Statistical Significance Forest Plot | 100% GNSS Blackout Dead-Reckoning & RTS Recovery |
+### 5-Tier Statistical Validity, Filter Calibration & Conformal Uncertainty
+| 5-Tier Statistical Significance Forest Plot | Filter Innovation Consistency (`Mean NIS = 2.996`) |
 | :---: | :---: |
-| ![Statistical Significance Forest Plot](results/statistical_significance_forest_plot.png) | ![Tunnel Stress Test Analysis](results/tunnel_stress_test_analysis.png) |
+| ![Statistical Significance Forest Plot](results/statistical_significance_forest_plot.png) | ![Filter NIS Consistency Plot](results/filter_nis_consistency_plot.png) |
+
+| Conformal Uncertainty Calibration (`28.4% → 77.9%`) | 100% GNSS Blackout Dead-Reckoning & RTS Recovery |
+| :---: | :---: |
+| ![Uncertainty Coverage Calibration Plot](results/uncertainty_coverage_calibration_plot.png) | ![Tunnel Stress Test Analysis](results/tunnel_stress_test_analysis.png) |
 
 ---
 
@@ -115,8 +119,8 @@ A comprehensive statistical audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](STAT
 | **Tier 1: Filter Comparison** | Forward Kalman vs RTS Smoother vs Baseline | Forward Kalman: $\Delta\text{RMSE} = -0.0017\text{ m}$<br>RTS Smoother: $\Delta\text{RMSE} = -0.0272\text{ m}$ ($-2.15\%$) | Forward: 95% Bootstrap CI $[-0.0039, +0.0003]\text{ m}$ (crosses 0 $\to$ Noise)<br>RTS: $p = 9.3 \times 10^{-6}$ (Statistically sig) | **VALIDATED (RTS)**<br>RTS confirmed for offline smoothing. Forward Kalman retained for real-time state continuity. |
 | **Tier 2: ML Generalization** | Stage 1 Physics vs Invariant LightGBM Out-of-Fold | Vertical $\Delta\text{RMSE} = +0.1501\text{ m}$ ($+8.91\%$ degradation)<br>Round 1 blew up by $+133\%$ ($0.769\text{ m} \to 1.791\text{ m}$) | Paired Wilcoxon: $p = 1.98 \times 10^{-20}$<br>95% CI: $[+0.0009, +0.3249]\text{ m}$ (Degradation confirmed) | **STAGE 2 DEMOTED**<br>ML removed from default pipeline; made opt-in via `--enable-experimental-ml`. |
 | **Tier 3: Receiver Noise Floor** | Signal-to-Noise Ratio vs L5 Physical Noise Floor | Receiver noise floor: $2\sigma = 2.094\text{ m}$<br>Claimed RTS delta: $0.0272\text{ m}$ | $\text{SNR} = -31.8\text{ dB}$ (Below single-stream L5 noise) | **METROLOGICAL CAUTION**<br>Sub-3 cm gains cannot be verified against consumer L5 alone; require NRTK/PPK truth. |
-| **Tier 4: Filter Consistency** | Normalized Innovation Squared ($\text{NIS} \sim \chi_3^2$) | Sample Mean NIS $= 136.48$<br>Expected $\chi_3^2$ 95% band: $[2.84, 3.17]$ | Filter covariance is $\sim 45\times$ overconfident | **TUNING REQUIRED**<br>Adaptive $\chi^2$ RAIM gating added for innovation outlier control. |
-| **Tier 5: Uncertainty Coverage** | Quantile Uncertainty Estimation Coverage | Nominal 80% Prediction Interval achieves **33.61%** empirical coverage | Severe under-coverage on out-of-sample folds | **OOD GATE REINFORCED**<br>Strict physical domain checks enforce fallback to Stage 1. |
+| **Tier 4: Filter Consistency** | Normalized Innovation Squared ($\text{NIS} \sim \chi_3^2$) | Production Filter Mean NIS $= 2.996$<br>Expected $\chi_3^2$ 95% band: $[2.837, 3.168]$ | Inside theoretical 95% $\chi_3^2$ envelope *(harness `dt`/`R` bug resolved from $136.48$)* | **PASS (WELL-CALIBRATED)**<br>True per-epoch $R_k$ and real $\Delta t_k$ yield calibrated innovations. |
+| **Tier 5: Uncertainty Coverage** | Conformal Quantile Interval Coverage | Raw Quantile: $33.61\%$ ($28.38\%$ inv.)<br>Blind Cross-Round CQR: $73.99\%$<br>**Online ACI: $77.91\%$** at $80\%$ nominal | Conformal calibration closes the coverage gap under drive shift | **PASS (ONLINE ACI)**<br>[`src/conformal_uncertainty.py`](src/conformal_uncertainty.py) + OOD gate protect bounds. |
 
 ---
 
@@ -169,11 +173,13 @@ python production/run_pipeline.py "10 KM/Round 1/10km_aligned_fusion_dataset.csv
 Run the unit tests and verification harness directly from the repository root:
 
 ```bash
-# 1. Run core geodesy & Kalman filter unit tests (always works on fresh clone)
-python tests/test_pipeline.py
+# 1. Run full pytest suite (25 tests: geodesy, Kalman, RTS, RAIM, IMM, NHC/ZUPT, OOD, CQR/ACI, Hatch/Doppler, CLI)
+pytest -v
 
-# 2. Run raw radio (Hatch filter & Doppler multipath) unit tests (always works on fresh clone)
+# 2. Or run individual unit test modules directly
+python tests/test_pipeline.py
 python tests/test_raw_radio.py
+python tests/test_advanced_estimators.py
 
 # 3. Run full LODO-CV verification (requires local data/processed/ benchmark CSVs)
 python verification/verify_step3_lodo_cv.py --model xgboost
@@ -194,7 +200,8 @@ python src/stress_test_partial_outage.py
 
 | Document | Focus |
 | :--- | :--- |
-| [`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](STATISTICAL_VALIDITY_AUDIT_REPORT.md) | 5-tier statistical & metrological audit (bootstrap CIs, NIS, LODO-CV, quantile coverage) |
+| [`deliverables/GNSS_Signal_Fusion_Technical_Report.pdf`](deliverables/GNSS_Signal_Fusion_Technical_Report.pdf) | **Audited Technical Report PDF** (executive summary, benchmarks, 5-tier audit, & charts) |
+| [`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](STATISTICAL_VALIDITY_AUDIT_REPORT.md) | 5-tier statistical & metrological audit (bootstrap CIs, NIS, LODO-CV, CQR/ACI coverage) |
 | [`docs/AUDIT_RECONCILIATION_NOTES.md`](docs/AUDIT_RECONCILIATION_NOTES.md) | Architectural record of Stage 2 ML decoupling & documentation reconciliation |
 | [`MASTER_PROJECT_COMPREHENSIVE_REPORT.md`](MASTER_PROJECT_COMPREHENSIVE_REPORT.md) | End-to-end engineering, data cleaning, kinematic filters, and raw radio roadmap |
 | [`COMPLETE_SYSTEM_SUMMARY_REPORT.md`](COMPLETE_SYSTEM_SUMMARY_REPORT.md) | High-level system architecture and file-by-file module breakdown |

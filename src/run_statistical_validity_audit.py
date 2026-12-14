@@ -173,16 +173,32 @@ def audit_kalman_filter_nis(rounds):
     all_covs = []
     
     round_base_files = {
-        "Round 1": "data/processed/Round1 1026-1035/round1_baseline_error.csv",
-        "Round 2": "data/processed/Round2 1049-1057/round2_baseline_error.csv",
-        "Round 3": "data/processed/Round3 1105-1111/round3_baseline_error.csv"
+        "Round 1": (
+            "data/processed/Round1 1026-1035/round1_baseline_error.csv",
+            "data/processed/Round1 1026-1035/round1_fusion_dataset.csv",
+        ),
+        "Round 2": (
+            "data/processed/Round2 1049-1057/round2_baseline_error.csv",
+            "data/processed/Round2 1049-1057/round2_fusion_dataset.csv",
+        ),
+        "Round 3": (
+            "data/processed/Round3 1105-1111/round3_baseline_error.csv",
+            "data/processed/Round3 1105-1111/round3_fusion_dataset.csv",
+        ),
     }
-    
-    for r_name, b_path in round_base_files.items():
+
+    std_cols = ["b2b_std_x", "b2b_std_y", "b2b_std_z", "l5_std_x", "l5_std_y", "l5_std_z"]
+
+    for r_name, (b_path, f_path) in round_base_files.items():
         base_df = pd.read_csv(b_path, parse_dates=["timestamp_utc"])
+        fus_df = pd.read_csv(f_path, parse_dates=["timestamp_utc"])
         # Align with the 842 dropped-clean epochs from rounds[r_name]
         df = rounds[r_name][["timestamp_utc"]].merge(base_df, on="timestamp_utc", how="inner")
-        
+        missing_std = [c for c in std_cols if c not in df.columns and c in fus_df.columns]
+        if missing_std:
+            df = df.merge(fus_df[["timestamp_utc"] + missing_std], on="timestamp_utc", how="left")
+        df = df.sort_values("timestamp_utc").reset_index(drop=True)
+
         lat0, lon0, h0 = df["weighted_lat"].iloc[0], df["weighted_lon"].iloc[0], df["weighted_height"].iloc[0]
         e_arr, n_arr, u_arr = [], [], []
         for _, row in df.iterrows():
@@ -190,17 +206,18 @@ def audit_kalman_filter_nis(rounds):
             e_arr.append(e)
             n_arr.append(n)
             u_arr.append(u)
-            
-        # Calculate measurement variance R
-        if all(c in df.columns for c in ["b2b_std_x", "b2b_std_y", "b2b_std_z", "l5_std_x", "l5_std_y", "l5_std_z"]):
+
+        # Calculate measurement variance R matching production kalman_rts_smoother.py
+        if all(c in df.columns for c in std_cols):
             var_b2b = (df["b2b_std_x"]**2 + df["b2b_std_y"]**2 + df["b2b_std_z"]**2) / 3.0
             var_l5  = (df["l5_std_x"]**2  + df["l5_std_y"]**2  + df["l5_std_z"]**2)  / 3.0
             var_combined = 1.0 / (1.0 / var_b2b.clip(lower=1e-6) + 1.0 / var_l5.clip(lower=1e-6))
             r_var = var_combined.to_numpy()
         else:
-            r_var = np.full(len(df), 0.05)
-            
-        dt_arr = np.ones(len(df))  # 1 Hz sampling
+            r_var = np.full(len(df), 0.25)
+
+        dt_arr = np.insert(df["timestamp_utc"].diff().dt.total_seconds().to_numpy()[1:], 0, 1.0)
+        dt_arr = np.where((~np.isfinite(dt_arr)) | (dt_arr <= 0), 1.0, dt_arr)
         
         # Run forward filter with step-by-step innovation tracking
         n_epochs = len(df)
@@ -417,6 +434,7 @@ def audit_uncertainty_quantification(rounds):
     print("="*80)
     
     from try_quantile_regression import fit_quantile_model
+    from conformal_uncertainty import compute_cqr_scores, adaptive_conformal_inference
     
     all_coverage, all_widths, all_y_true = [], [], []
     q10_preds, q90_preds = [], []
@@ -454,12 +472,86 @@ def audit_uncertainty_quantification(rounds):
     pooled_y = np.concatenate(all_y_true)
     
     pooled_cov_res = check_uncertainty_coverage(pooled_y, np.concatenate(q10_preds), np.concatenate(q90_preds), nominal_level=0.80)
-    print(f"\n▶ Pooled Quantile Calibration (n={len(pooled_y)} epochs):")
+    print(f"\n▶ Pooled Raw Quantile Calibration (n={len(pooled_y)} epochs):")
     print(f"  Empirical Coverage: {pooled_cov_res['empirical_coverage']*100.0:.2f}% (Nominal 80.0%)")
     print(f"  Mean Interval Width (Sharpness): {pooled_cov_res['mean_interval_width']:.3f} m")
     print(f"  Overall Calibration Verdict: {pooled_cov_res['verdict']}")
-    
-    return pooled_cov_res, pooled_y, np.concatenate(q10_preds), np.concatenate(q90_preds)
+
+    # Conformalized Quantile Regression (Cross-Round CQR) & Online ACI on Invariant Features
+    alpha = 0.20
+    r_keys = sorted(rounds.keys())
+    inv_y, inv_raw_lo, inv_raw_hi, cqr_lo_list, cqr_hi_list, aci_lo_list, aci_hi_list = [], [], [], [], [], [], []
+    for test_r in r_keys:
+        other = [k for k in r_keys if k != test_r]
+        cal_scores_list = []
+        for cal_r in other:
+            tr_r = [k for k in other if k != cal_r][0]
+            X_tr_c = rounds[tr_r][INVARIANT_FEATURE_COLUMNS].fillna(0.0).to_numpy()
+            y_tr_c = rounds[tr_r]["weighted_horizontal_error_m"].to_numpy()
+            X_cal_c = rounds[cal_r][INVARIANT_FEATURE_COLUMNS].fillna(0.0).to_numpy()
+            y_cal_c = rounds[cal_r]["weighted_horizontal_error_m"].to_numpy()
+            m10_c = fit_quantile_model(X_tr_c, y_tr_c, alpha / 2.0)
+            m90_c = fit_quantile_model(X_tr_c, y_tr_c, 1.0 - alpha / 2.0)
+            lo_c = m10_c.predict(X_cal_c)
+            hi_c = np.maximum(m90_c.predict(X_cal_c), lo_c)
+            cal_scores_list.append(compute_cqr_scores(y_cal_c, lo_c, hi_c))
+        scores = np.concatenate(cal_scores_list)
+
+        tr_df = pd.concat([rounds[k] for k in other], ignore_index=True)
+        te_df = rounds[test_r]
+        X_tr_all = tr_df[INVARIANT_FEATURE_COLUMNS].fillna(0.0).to_numpy()
+        y_tr_all = tr_df["weighted_horizontal_error_m"].to_numpy()
+        X_te_all = te_df[INVARIANT_FEATURE_COLUMNS].fillna(0.0).to_numpy()
+        y_te_all = te_df["weighted_horizontal_error_m"].to_numpy()
+
+        m10_f = fit_quantile_model(X_tr_all, y_tr_all, alpha / 2.0)
+        m90_f = fit_quantile_model(X_tr_all, y_tr_all, 1.0 - alpha / 2.0)
+        t_lo = m10_f.predict(X_te_all)
+        t_hi = np.maximum(m90_f.predict(X_te_all), t_lo)
+
+        n_cal = len(scores)
+        q_lvl = min(1.0, float(np.ceil((n_cal + 1) * (1.0 - alpha)) / n_cal))
+        q_hat = float(np.quantile(scores, q_lvl, method="higher"))
+        cqr_lo = np.maximum(0.0, t_lo - q_hat)
+        cqr_hi = t_hi + q_hat
+
+        aci_lo, aci_hi, _ = adaptive_conformal_inference(
+            y_te_all, t_lo, t_hi, scores, alpha=alpha, gamma=0.05, non_negative=True
+        )
+
+        inv_y.append(y_te_all)
+        inv_raw_lo.append(t_lo); inv_raw_hi.append(t_hi)
+        cqr_lo_list.append(cqr_lo); cqr_hi_list.append(cqr_hi)
+        aci_lo_list.append(aci_lo); aci_hi_list.append(aci_hi)
+
+    py = np.concatenate(inv_y)
+    conformal_rows = [
+        {
+            "method": "Raw Quantile (Full Features)",
+            "nominal_coverage": 0.80,
+            "empirical_coverage": pooled_cov_res["empirical_coverage"],
+            "mean_width_m": pooled_cov_res["mean_interval_width"],
+            "verdict": pooled_cov_res["verdict"],
+        }
+    ]
+    print("\n▶ Conformal Uncertainty Calibration Comparison (Nominal 80.0%, Invariant Features):")
+    for label, lo_arr, hi_arr in [
+        ("Raw Quantile (Invariant Features)", inv_raw_lo, inv_raw_hi),
+        ("Blind Cross-Round CQR", cqr_lo_list, cqr_hi_list),
+        ("Online Adaptive Conformal (ACI)", aci_lo_list, aci_hi_list),
+    ]:
+        res = check_uncertainty_coverage(py, np.concatenate(lo_arr), np.concatenate(hi_arr), nominal_level=0.80)
+        print(f"  • {label:34s}: Cov = {res['empirical_coverage']*100:6.2f}% | Width = {res['mean_interval_width']:.3f} m | {res['verdict']}")
+        conformal_rows.append({
+            "method": label,
+            "nominal_coverage": 0.80,
+            "empirical_coverage": res["empirical_coverage"],
+            "mean_width_m": res["mean_interval_width"],
+            "verdict": res["verdict"],
+        })
+
+    conformal_df = pd.DataFrame(conformal_rows)
+    return pooled_cov_res, conformal_df, pooled_y, np.concatenate(q10_preds), np.concatenate(q90_preds)
 
 
 def main():
@@ -482,7 +574,7 @@ def main():
     noise_df, l5_err = audit_metrological_ground_truth(full_df)
     
     # 5. Uncertainty Quantification & Coverage
-    uq_res, uq_y, uq_q10, uq_q90 = audit_uncertainty_quantification(rounds)
+    uq_res, conformal_df, uq_y, uq_q10, uq_q90 = audit_uncertainty_quantification(rounds)
     
     # Merge and Save Master Audit CSVs
     combined_significance_df = pd.concat([filter_df, ml_df], ignore_index=True)
@@ -491,6 +583,9 @@ def main():
     
     noise_df.to_csv("results/metrological_noise_floor_audit.csv", index=False)
     print("✓ Exported: results/metrological_noise_floor_audit.csv")
+
+    conformal_df.to_csv("results/conformal_uncertainty_audit.csv", index=False)
+    print("✓ Exported: results/conformal_uncertainty_audit.csv")
     
     # Save NIS time series for plotting
     pd.DataFrame({"epoch": np.arange(len(nis_res["nis_series"])), "nis": nis_res["nis_series"]}).to_csv("results/filter_nis_time_series.csv", index=False)

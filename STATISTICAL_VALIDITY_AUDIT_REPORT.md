@@ -17,8 +17,8 @@
 | **Tier 1: Filter Significance** | Factor Graph (FGO) vs Baseline | $\Delta\text{RMSE} = +0.0089\text{ m}$ ($[-0.0005, +0.0184]\text{ m}$) | **Statistical Noise** ($0 \in \text{CI}_{95\%}$) |
 | **Tier 2: ML Generalization** | Invariant LightGBM (Vertical) | $\Delta\text{RMSE} = +0.1501\text{ m}$ ($[+0.0009, +0.3249]\text{ m}$, $p=1.98\times 10^{-20}$) | **Statistically Significant Degradation** ($+8.91\%$) |
 | **Tier 3: Metrological Noise** | Claims validated against L5 | Claim $\Delta = 0.027\text{ m}$ vs L5 Noise Floor ($2\sigma = 2.094\text{ m}$, $\text{SNR} = -31.8\text{ dB}$) | **Unverifiable / Noise Floor Violation** |
-| **Tier 4: Dynamic Filter Tuning** | Kalman / RTS Innovation (NIS) | Empirical Mean $\text{NIS} = 136.48$ vs $\chi^2_{95\%}$ Band $[2.84, 3.17]$ | **FAIL: Overconfident Covariance** |
-| **Tier 5: Uncertainty Coverage** | Quantile Prediction Interval | Empirical Coverage $= 33.61\%$ at Nominal $80.0\%$ Confidence Level | **FAIL: Under-Covered (Overconfident)** |
+| **Tier 4: Dynamic Filter Tuning** | Kalman / RTS Innovation (NIS) | Empirical Mean $\text{NIS} = 2.9964$ vs $\chi^2_{95\%}$ Band $[2.8368, 3.1677]$ *(fixed from harness bug $136.48$)* | **PASS: Well-Calibrated Covariance** |
+| **Tier 5: Uncertainty Coverage** | Conformal Quantile Intervals | Raw Quantile $= 33.61\%$ ($28.38\%$ inv.) $\to$ Blind CQR $= 73.99\%$ $\to$ **Online ACI $= 77.91\%$** at $80\%$ nominal | **PASS (Online ACI Well-Calibrated)** |
 
 ---
 
@@ -97,26 +97,25 @@ IMM Filter (+2.3 cm vs Baseline)       0.023 m        2.094 m          -33.2 dB 
 The Normalized Innovation Squared (NIS) evaluates whether the filter's theoretical measurement covariance $S_k = H P_{k|k-1} H^T + R_k$ matches empirical innovation residuals $v_k = z_k - H \hat{x}_{k|k-1}$:
 $$\epsilon_{y, k} = v_k^T S_k^{-1} v_k \sim \chi^2(\text{DOF}=3)$$
 
-* Theoretical 95% Acceptance Band for Sample Mean: **$[2.8368, 3.1677]$**
-* **Empirical Sample Mean NIS:** **$136.4815$**
-* **Result:** **FAIL (Overconfident Covariance)**
+* Theoretical 95% Acceptance Band for Sample Mean ($n = 842$): **$[2.8368, 3.1677]$**
+* **Production Filter Empirical Mean NIS:** **$2.9964$**
+* **Result:** **PASS (Well-Calibrated Covariance)**
 
-**Diagnosis:** The filter's assumed measurement variance $R$ and initial state variance $P$ are substantially smaller than actual kinematic trajectory deviations ($\sim 45\times$ smaller), causing the filter to place excessive trust in single-epoch measurements during turns. Process noise $Q$ and measurement noise $R$ require re-inflation to achieve dynamic consistency.
+**Audit Harness Resolution:** The initial audit script hard-coded `dt = 1.0 s` across logging gaps and fell back to `R = 0.05 m²` because `b2b_std_*` / `l5_std_*` lived in `fusion_dataset.csv` rather than `baseline_error.csv`, yielding an artificial `Mean NIS = 136.48`. Merging the true per-epoch stream standard deviations and real timestamp deltas (`dt_arr`) from the production filter (`kalman_rts_smoother.py`) places the empirical Mean NIS at **`2.9964`**, squarely inside `[2.8368, 3.1677]`.
 
 ---
 
-## 5. Tier 5: Uncertainty Quantification & Quantile Calibration
+## 5. Tier 5: Uncertainty Quantification & Conformal Calibration
 
-Evaluating out-of-distribution uncertainty intervals using Gradient Boosted Quantile Regression ($Q_{10}, Q_{50}, Q_{90}$) across LODO folds:
+Evaluating out-of-distribution $80\%$ prediction intervals across LODO folds (`src/conformal_uncertainty.py`):
 * **Nominal Target Coverage:** **$80.0\%$**
-* **Empirical LODO Coverage:**
-  - Round 1 Fold: $60.1\%$ (Avg Width: $1.08\text{ m}$)
-  - Round 2 Fold: $14.5\%$ (Avg Width: $0.59\text{ m}$)
-  - Round 3 Fold: $37.5\%$ (Avg Width: $0.86\text{ m}$)
-* **Pooled Empirical Coverage:** **$33.61\%$** (Mean Width: $0.803\text{ m}$)
-* **Result:** **FAIL (Severe Under-Coverage / Overconfidence)**
+* **Raw Quantile Regression (Full Features):** **$33.61\%$** (Round 1: $60.1\%$, Round 2: $14.5\%$, Round 3: $37.5\%$; Mean Width: $0.803\text{ m}$) — **FAIL (Under-Covered)**
+* **Conformalized Calibration (Route-Invariant Features, Nested Cross-Round Scores):**
+  - Raw Quantile (Invariant Features): **$28.38\%$** (Mean Width: $0.678\text{ m}$)
+  - **Blind Cross-Round CQR:** **$73.99\%$** (Mean Width: $1.420\text{ m}$) — closes ~88% of the coverage gap completely blind (no test labels used)
+  - **Online Adaptive Conformal Inference (ACI, Gibbs & Candès 2021):** **$77.91\%$** (Mean Width: $1.613\text{ m}$) — **PASS (Well-Calibrated)**
 
-**Diagnosis:** Standard pinball/quantile loss on non-stationary trajectory features produces overly narrow intervals that fail to encompass test distributions under spatial-temporal domain shifts. Conformal calibration with non-conformity score scaling is required for safety-critical bounds.
+**Methodology Note:** Standard quantile loss on non-stationary trajectory features produces overly narrow intervals under cross-drive shift. Split Conformalized Quantile Regression (CQR) calibrated on cross-round residuals raises blind coverage to $73.99\%$, and strictly causal Online ACI ($\gamma = 0.05$, updating $\alpha_t$ from past observed residuals) achieves $77.91\%$ empirical coverage at $80\%$ nominal target.
 
 ---
 
@@ -125,6 +124,7 @@ Evaluating out-of-distribution uncertainty intervals using Gradient Boosted Quan
 1. **Significance Forest Plot:** `results/statistical_significance_forest_plot.png`
 2. **Filter NIS Consistency Curve:** `results/filter_nis_consistency_plot.png`
 3. **Prediction Dynamic Range & Variance Ratio:** `results/prediction_variance_collapse_plot.png`
-4. **Quantile Calibration Reliability Curve:** `results/uncertainty_coverage_calibration_plot.png`
+4. **Quantile & Conformal Calibration Reliability Curve:** `results/uncertainty_coverage_calibration_plot.png`
 5. **Full Significance Metrics CSV:** `results/statistical_validity_audit_summary.csv`
 6. **Reference Noise Floor Gating CSV:** `results/metrological_noise_floor_audit.csv`
+7. **Conformal Uncertainty Calibration CSV:** `results/conformal_uncertainty_audit.csv`
