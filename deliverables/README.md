@@ -41,7 +41,7 @@ This directory contains the official deliverable package, production software bi
 
 | File Name | Description |
 | :--- | :--- |
-| **[20km_combined_rts_trajectories.png](../results/20km_combined_rts_trajectories.png)** | High-resolution combined trajectory map of 10 KM Round 1 + Round 2 (~20 KM total path). |
+| **[20km_combined_rts_trajectories.png](../results/20km_combined_rts_trajectories.png)** | High-resolution combined trajectory map of 10 KM Round 1 + Round 2 (~4.7 km combined across two field-drive circuits). |
 | **[rts_smoother_comparison.png](../results/rts_smoother_comparison.png)** | Rauch-Tung-Striebel (RTS) forward-backward trajectory smoothing diagnostic figure. |
 | **[rts_trajectory_zoom_comparison.png](../results/rts_trajectory_zoom_comparison.png)** | Zoomed 90-degree corner comparison showing elimination of turning phase lag. |
 | **[tunnel_stress_test_analysis.png](../results/tunnel_stress_test_analysis.png)** | 100% GNSS blackout dead-reckoning drift analysis across 5s, 15s, 30s, and 60s tunnels. |
