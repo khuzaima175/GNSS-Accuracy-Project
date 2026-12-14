@@ -11,7 +11,7 @@ Processes any raw or clean GNSS drive folder end-to-end:
   2. Parses raw NMEA / BESTXYZA / GGA formats into clean dataframes.
   3. Extracts satellite quality features (SNR, PDOP, VDOP) and kinematic dynamics.
   4. Computes Stage 1 Inverse-Variance Physics Baseline (weighted_lat, weighted_lon, weighted_height).
-  5. Applies Stage 2 Pre-Trained ML Height Correction (stage2_up.joblib).
+  5. Optionally applies experimental Stage 2 ML Height Correction (--enable-experimental-ml).
   6. Applies Stage 3 6-State Constant-Velocity Kalman Filtering (kalman_lat, kalman_lon, kalman_height).
   7. Outputs final trajectory: <drive_folder>/final_corrected_trajectory.csv
 """

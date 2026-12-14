@@ -10,7 +10,7 @@ END-TO-END UNIFIED ARCHITECTURE
 --------------------------------------------------------------------------
 1. STAGE 0: Time Synchronization & 16 Inter-Stream / Kinematic Features
 2. STAGE 1: 3D ECEF Inverse-Variance Physics Fusion (SPP + PPP-B2b + Dual L5)
-3. STAGE 2: Pre-Trained Machine Learning Vertical Height Residual Correction
+3. STAGE 2: Experimental Vertical Height ML Residual Correction (opt-in via --enable-experimental-ml)
 4. STAGE 3: Interacting Multiple Model (IMM) Filter with 3 Kinematic Modes
 5. STAGE 4: Vehicle Non-Holonomic Constraints (NHC) & Zero Velocity Updates (ZUPT)
 6. STAGE 5: Chi-Square (χ²) RAIM / FDE Anomaly Gating (NIS Mahalanobis Metric)
@@ -105,8 +105,13 @@ def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.
     if enable_experimental_ml:
         print("  [WARNING] Enabling Stage 2 ML Residual Correction (Experimental Research Module).")
         print("  Audited out-of-fold performance shows potential vertical degradation on unseen environments.")
-        model_path = "models/production_v1/stage2_up.joblib"
-        if os.path.exists(model_path):
+        candidate_models = [
+            Path(__file__).resolve().parent.parent / "models" / "production_v1" / "stage2_up.joblib",
+            Path(__file__).resolve().parent.parent.parent / "models" / "production_v1" / "stage2_up.joblib",
+            Path("models/production_v1/stage2_up.joblib"),
+        ]
+        model_path = next((str(p) for p in candidate_models if p.exists()), None)
+        if model_path is not None:
             try:
                 import joblib
                 model_up = joblib.load(model_path)
@@ -115,7 +120,7 @@ def execute_grand_master_pipeline(input_csv, output_csv=None, accel_noise_std=2.
                     X_feat = df[FEATURE_COLUMNS].fillna(0.0)
                     pred_up = model_up.predict(X_feat)
                     df["hybrid_height"] = w_h + pred_up
-                    print(f"  ✓ Applied LightGBM Vertical Residual ML Model ({len(pred_up)} epochs adjusted).")
+                    print(f"  ✓ Applied Stage 2 Vertical Residual ML Model (XGBoost) ({len(pred_up)} epochs adjusted).")
                 else:
                     df["hybrid_height"] = w_h
                     print("  • Feature columns missing for Stage 2 ML; preserving physics Stage 1 height.")

@@ -103,7 +103,7 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
 
 ### 4.1 Stage 0: Nearest-Neighbor Synchronization & Feature Extraction
 
-* **Script**: [src/build_fusion_dataset.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/build_fusion_dataset.py)
+* **Script**: [src/build_fusion_dataset.py](src/build_fusion_dataset.py)
 * **Timestamp Synchronization**: Uses `pandas.merge_asof` anchored on SPP timestamps with a strict matching tolerance $\le 1.0\text{ s}$. Epochs with missing stream fixes are dropped.
 * **16 Derived Spatial & Kinematic Features**:
   1. **Inter-Stream Disagreement Deltas**: Pairwise horizontal distances ($d_{\text{spp\_b2b}}, d_{\text{spp\_l5}}, d_{\text{b2b\_l5}}$) and vertical height differences ($dv_{\text{spp\_b2b}}, dv_{\text{spp\_l5}}, dv_{\text{b2b\_l5}}$).
@@ -111,7 +111,7 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
 
 ### 4.2 Stage 1: ECEF Inverse-Variance Physics Baseline (Production Standard)
 
-* **Script**: [src/build_baseline_estimate.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/build_baseline_estimate.py)
+* **Script**: [src/build_baseline_estimate.py](src/build_baseline_estimate.py)
 * **Weighting Formulation**:
   $$w_{i,k} = \frac{1}{\sigma_{i,k}^2} \quad \text{for } i \in \{\text{SPP}, \text{B2B}, \text{L5}\}$$
   $$\mathbf{P}_{\text{weighted}, k} = \frac{w_{\text{spp}, k} \mathbf{P}_{\text{spp}, k} + w_{\text{b2b}, k} \mathbf{P}_{\text{b2b}, k} + w_{\text{l5}, k} \mathbf{P}_{\text{l5}, k}}{w_{\text{spp}, k} + w_{\text{b2b}, k} + w_{\text{l5}, k}}$$
@@ -119,14 +119,14 @@ The system ingests 4 distinct positioning streams logged simultaneously by a veh
 
 ### 4.3 Stage 2: LightGBM Vertical Residual ML Correction (Experimental Module)
 
-* **Script**: [src/train_fusion_model.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/train_fusion_model.py)
+* **Script**: [src/train_fusion_model.py](src/train_fusion_model.py)
 * **Target Formulation**: Local ENU residual offset learning:
   $$\Delta Up_k = Height_{\text{NRTK}, k} - Height_{\text{Stage1}, k}$$
 * **Status**: Maintained as an opt-in research tool via `--enable-experimental-ml`.
 
 ### 4.4 Stage 3: Tier-1 Constant-Velocity Kalman Filter (Production Standard)
 
-* **Script**: [src/kalman_refine.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/kalman_refine.py)
+* **Script**: [src/kalman_refine.py](src/kalman_refine.py)
 * **State Vector**: $\mathbf{x} = [E, N, U, v_E, v_N, v_U]^T$ (Local ENU position and velocity).
 
 ---
@@ -264,7 +264,7 @@ During the advanced algorithmic exploration phase, five zero-hardware mathematic
 
 ### 10.1 Rauch-Tung-Striebel (RTS) Optimal Backward Smoother
 
-* **Module**: [src/kalman_rts_smoother.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/kalman_rts_smoother.py)
+* **Module**: [src/kalman_rts_smoother.py](src/kalman_rts_smoother.py)
 * **Mathematical Formulation**: Runs a forward Kalman pass followed by a backward recursion:
   $$\mathbf{C}_k = \mathbf{P}_{k|k} \mathbf{F}_{k+1}^T \mathbf{P}_{k+1|k}^{-1}$$
   $$\hat{\mathbf{x}}_{k|N} = \hat{\mathbf{x}}_{k|k} + \mathbf{C}_k (\hat{\mathbf{x}}_{k+1|N} - \hat{\mathbf{x}}_{k+1|k})$$
@@ -273,7 +273,7 @@ During the advanced algorithmic exploration phase, five zero-hardware mathematic
 
 ### 10.2 Chi-Square ($\chi^2$) RAIM / Fault Detection & Exclusion (FDE)
 
-* **Module**: [src/kalman_raim_gated.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/kalman_raim_gated.py)
+* **Module**: [src/kalman_raim_gated.py](src/kalman_raim_gated.py)
 * **Normalized Innovation Squared (NIS / Mahalanobis Distance)**:
   $$\gamma_k = \mathbf{y}_k^T \mathbf{S}_k^{-1} \mathbf{y}_k \quad \text{where } \mathbf{y}_k = \mathbf{z}_k - \mathbf{H} \hat{\mathbf{x}}_{k|k-1}, \ \mathbf{S}_k = \mathbf{H} \mathbf{P}_{k|k-1} \mathbf{H}^T + \mathbf{R}_k$$
 * **Gating Policy**:
@@ -284,7 +284,7 @@ During the advanced algorithmic exploration phase, five zero-hardware mathematic
 
 ### 10.3 Synthetic Outage & Underground Tunnel Blackout Stress-Testing
 
-* **Modules**: [src/stress_test_partial_outage.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/stress_test_partial_outage.py) & [src/stress_test_tunnel_blackout.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/stress_test_tunnel_blackout.py)
+* **Modules**: [src/stress_test_partial_outage.py](src/stress_test_partial_outage.py) & [src/stress_test_tunnel_blackout.py](src/stress_test_tunnel_blackout.py)
 * **Single-Stream Dropouts**: If either Dual L5 or BeiDou B2b survives, the system maintains **sub-0.65 m horizontal accuracy**.
 * **Complete GNSS Blackouts (100% Signal Loss)**:
   * Measured kinematic dead-reckoning drift rate: **$0.062\text{ m/s}$**.
@@ -295,12 +295,12 @@ During the advanced algorithmic exploration phase, five zero-hardware mathematic
 
 ### 10.4 Interacting Multiple Model (IMM) & Vehicle Non-Holonomic Constraints (NHC)
 
-* **Modules**: [src/kalman_imm_filter.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/kalman_imm_filter.py) & [src/kalman_nhc_zupt_filter.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/kalman_nhc_zupt_filter.py)
+* **Modules**: [src/kalman_imm_filter.py](src/kalman_imm_filter.py) & [src/kalman_nhc_zupt_filter.py](src/kalman_nhc_zupt_filter.py)
 * **IMM 3-Model Switching**: Dynamically transitions probabilities between Straight Cruising ($\sigma_a=0.4$), Normal Maneuvering ($\sigma_a=1.8$), and Cornering ($\sigma_a=4.5$).
 * **NHC + ZUPT**: Constrains lateral body velocity ($v_{\text{lateral}} = 0 \pm 0.15\text{ m/s}$) and locks coordinates during stationary stops ($v < 0.5\text{ m/s}$), reducing Round 3 tail error by **-25.1 cm**.
 
 ### 10.5 Unified Grand Master Production Pipeline
 
-* **Pipeline Runner**: [src/run_grand_master_pipeline.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/src/run_grand_master_pipeline.py) and [production/run_pipeline.py](file:///g:/Important%20Projects/GNSS-Accuracy-Project/production/run_pipeline.py)
+* **Pipeline Runner**: [src/run_grand_master_pipeline.py](src/run_grand_master_pipeline.py) and [production/run_pipeline.py](production/run_pipeline.py)
 * Unifies Stage 1 ECEF Physics + Stage 2 Vertical ML + IMM-NHC Kinematics + RAIM Anomaly Gating + RTS Backward Smoothing into a single automated CLI command.
 

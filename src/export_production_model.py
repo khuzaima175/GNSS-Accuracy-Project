@@ -76,8 +76,8 @@ def main():
         "num_training_epochs": len(train_df),
         "feature_columns": FEATURE_COLUMNS,
         "primary_target": "target_up_m",
-        "status": "PRODUCTION_HYBRID",
-        "scope": "Stage 1 Physics Baseline is primary horizontal estimate; Stage 2 ML corrects vertical height; Stage 3 Kalman filter smooths trajectory.",
+        "status": "EXPERIMENTAL_OPT_IN",
+        "scope": "Stage 1 ECEF Physics Baseline + Stage 3 Kalman/RTS Smoother are the default production standard; Stage 2 vertical ML residual model is opt-in via --enable-experimental-ml following the 5-tier statistical audit.",
         "feature_calibration_bounds": feature_bounds,
         "saved_artifacts": {
             "up": "stage2_up.joblib"

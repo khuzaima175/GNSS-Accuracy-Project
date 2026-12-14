@@ -72,8 +72,9 @@ def plot_significance_forest_plot():
         Line2D([0], [0], marker='o', color='#6B7280', label='Statistically Indistinguishable (Noise)', markersize=8, lw=0),
         Line2D([0], [0], color='#1F2937', linestyle='--', label='Null Hypothesis (H0: Δ = 0)', lw=1.5)
     ]
-    ax.legend(handles=legend_elements, loc='lower left', framealpha=0.95, fontsize=9)
+    ax.legend(handles=legend_elements, loc='upper right', framealpha=0.95, fontsize=9)
     
+    ax.set_xlim(-0.075, 0.56)
     ax.grid(True, linestyle=':', alpha=0.6, axis='x')
     plt.tight_layout()
     plt.savefig("results/statistical_significance_forest_plot.png")

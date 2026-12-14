@@ -10,7 +10,7 @@
 
 > [!IMPORTANT]
 > **AUDIT RECONCILIATION & PRODUCTION STATUS ADDENDUM:**
-> While this technical report documents the historical research and development of the Stage 2 LightGBM model (`v1.0.0`), a subsequent comprehensive 5-tier statistical audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/STATISTICAL_VALIDITY_AUDIT_REPORT.md)) revealed that unconstrained tree models overfit session dynamics and degrade vertical accuracy when evaluated out-of-fold on unseen test runs (+15.01 cm vertical degradation, $p = 1.98 \times 10^{-20}$, with Round 1 experiencing a +133% error increase).
+> While this technical report documents the historical research and development of the Stage 2 LightGBM model (`v1.0.0`), a subsequent comprehensive 5-tier statistical audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](../STATISTICAL_VALIDITY_AUDIT_REPORT.md)) revealed that unconstrained tree models overfit session dynamics and degrade vertical accuracy when evaluated out-of-fold on unseen test runs (+15.01 cm vertical degradation, $p = 1.98 \times 10^{-20}$, with Round 1 experiencing a +133% error increase).
 > 
 > **Architectural Decisions:**
 > 1. **Production Standard Locked:** Stage 1 Inverse-Variance Physics Baseline (1.265 m Horizontal RMS / 1.686 m Vertical RMS) + Stage 3 Kalman / RTS Smoothing (1.235 m Horizontal RMS, $p = 9.3 \times 10^{-6}$) is the locked default production standard.

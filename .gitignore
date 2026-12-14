@@ -28,9 +28,10 @@ cache/
 10 KM/**/10km_SPP
 10 KM/**/20240822*
 
-# Exception: Allow 10 KM evaluation summary CSVs and charts
+# Exception: Allow 10 KM evaluation summary CSVs, charts, and sample synthetic demo
 !10 KM/**/*_evaluation_summary.csv
 !10 KM/**/*_rms_bar_chart.png
+!examples/sample_synthetic_drive.csv
 
 # Python
 __pycache__/
@@ -38,4 +39,10 @@ __pycache__/
 .ipynb_checkpoints/
 venv/
 .env
+
+# Local workspace / agent scratch files
+.agents/
+explanation.md
+summary.md
+GNSS_Signal_Fusion_Technical_Report.pdf
 

@@ -1,13 +1,17 @@
 # GNSS Multi-Stream Precision Positioning & Trajectory Processing Engine
 
-> [!IMPORTANT]
-> **Official Verified System Performance ($n = 842$ Benchmark Epochs vs. NovAtel NRTK 2cm Ground Truth):**
-> * **Stage 1 (3D ECEF Inverse-Variance Physics Baseline):** **1.265 m Horizontal RMS (0.852 m Mean) / 1.686 m Vertical RMS (1.033 m Mean)** — Designated as the unassailable **PRODUCTION STANDARD** (**88.4% horizontal error reduction** over raw single-frequency GPS).
-> * **Stage 3 (6-State Kalman Trajectory Smoothing):** **1.259 m Horizontal RMS (0.848 m Mean)** — Jitter-free continuous Newtonian velocity tracking deployed in production.
-> * **RTS Optimal Backward Smoothing (Offline Mode):** **1.235 m Horizontal RMS (0.833 m Mean)** — Statistically significant ($p = 9.3 \times 10^{-6}$) bidirectional post-processing removing turn phase lag.
-> * **Stage 2 (Vertical Machine Learning Residual Correction - Experimental):** Designated as a **RESEARCH / EXPERIMENTAL MODULE** (enabled via `--enable-experimental-ml`). Rigorous 5-tier audit confirmed that while Stage 2 fits within-session dynamics (0.192 m – 0.208 m on clear-sky calibration folds), invariant tree models degrade out-of-fold generalization on unseen environments (+15.01 cm degradation, $p = 1.98 \times 10^{-20}$, Round 1 +133% error increase). It is safely bypassed by default in production.
+[![CI Pipeline](https://github.com/khuzaima175/GNSS-Accuracy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/khuzaima175/GNSS-Accuracy-Project/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A high-precision software-defined GNSS positioning, multi-stream signal fusion, and trajectory processing engine benchmarking three GNSS correction streams — **SPP (L1 Basic)**, **PPP-B2b (BeiDou-3 Precision)**, and **Dual-Frequency L5** — against RTK-fixed NovAtel ProPak6 NRTK ground truth across calibration rounds (**Rounds 1–3**, $n=842$ epochs) and long-range road drives (**10 KM Rounds 1 & 2**, $n=1,651$ epochs, $\sim 20$ KM).
+> [!IMPORTANT]
+> **Official Verified System Performance ($n = 842$ Benchmark Epochs vs. NovAtel NRTK 2 cm Ground Truth):**
+> * **Stage 1 (3D ECEF Inverse-Variance Physics Baseline):** **1.265 m Horizontal RMS (0.852 m Mean) / 1.686 m Vertical RMS (1.033 m Mean)** — Locked as the **PRODUCTION STANDARD** (**88.4% horizontal error reduction** over raw single-frequency GPS).
+> * **Stage 3 (6-State Kalman Trajectory Smoothing):** **1.259 m Horizontal RMS (0.848 m Mean)** — Jitter-free continuous Newtonian velocity tracking deployed in real-time production.
+> * **RTS Optimal Backward Smoothing (Offline Mode):** **1.218 m Horizontal RMS (0.823 m Mean)** under Leave-One-Round-Out verification ($n = 842$, per-epoch stream variance) and **1.235 m / 1.237 m** in the dedicated benchmark and Tier 1 audit ($p = 9.3 \times 10^{-6}$ statistically significant turn-lag removal).
+> * **Stage 2 (Vertical Machine Learning Residual Correction — Experimental):** Designated as a **RESEARCH / EXPERIMENTAL MODULE** (opt-in via `--enable-experimental-ml`). A rigorous 5-tier statistical audit proved that route-invariant tree models overfit session dynamics and degrade out-of-fold vertical accuracy on unseen environments ($+15.01\text{ cm}$ degradation, $p = 1.98 \times 10^{-20}$, Round 1 $+133\%$ error increase). It is safely bypassed by default in production.
+
+A software-defined GNSS positioning, multi-stream signal fusion, and trajectory processing engine benchmarking three GNSS correction streams — **SPP (L1 Basic)**, **PPP-B2b (BeiDou-3 Precision)**, and **Dual-Frequency L5** — against RTK-fixed NovAtel ProPak6 NRTK ground truth across calibration rounds (**Rounds 1–3**, $n=842$ epochs) and blind field road drives (**10 KM Rounds 1 & 2**, $n=1,651$ epochs, $\sim 4.7\text{ km}$ combined across two field-drive circuits).
 
 ---
 
@@ -16,16 +20,16 @@ A high-precision software-defined GNSS positioning, multi-stream signal fusion, 
 ```
                                   ┌────────────────────────────────────────────────────────┐
                                   │              RAW MULTI-GNSS DATA STREAMS               │
-                                  │  • Single-Frequency SPP GPS (10.89m RMS)               │
-                                  │  • BeiDou-3 PPP-B2b Precision Stream (1.97m RMS)       │
-                                  │  • Dual-Frequency L5 Stream (1.41m RMS)                │
+                                  │  • Single-Frequency SPP GPS (10.887 m RMS)             │
+                                  │  • BeiDou-3 PPP-B2b Precision Stream (1.968 m RMS)     │
+                                  │  • Dual-Frequency L5 Stream (1.409 m RMS)              │
                                   └──────────────────────────┬─────────────────────────────┘
                                                              │
                                                              ▼
                                   ┌────────────────────────────────────────────────────────┐
                                   │     STAGE 0: TIME SYNCHRONIZATION & FEATURE ENGINE     │
-                                  │  • 1.0s sliding-window timestamp alignment             │
-                                  │  • 16 geometric, kinematic, and DOP/SNR features       │
+                                  │  • 1.0 s sliding-window timestamp alignment            │
+                                  │  • Geometric, kinematic, and DOP/SNR feature extraction│
                                   └──────────────────────────┬─────────────────────────────┘
                                                              │
                                                              ▼
@@ -42,7 +46,7 @@ A high-precision software-defined GNSS positioning, multi-stream signal fusion, 
                           ┌──────────────────────────────┐   ┌──────────────────────────────┐
                           │   PRODUCTION STANDARD FIX    │   │ STAGE 2: EXPERIMENTAL ML     │
                           │   • Pure Physics Trajectory  │   │ • Residual height adjustment │
-                          │   • 0% generalization risk   │   │ • Out-of-fold caution        │
+                          │   • 0% ML overfitting risk   │   │ • OOD safety gate fallback   │
                           └──────────────┬───────────────┘   └──────────────┬───────────────┘
                                          │                                  │
                                          └──────────────────┬───────────────┘
@@ -59,8 +63,8 @@ A high-precision software-defined GNSS positioning, multi-stream signal fusion, 
                                   ┌────────────────────────────────────────────────────────┐
                                   │  STAGE 4 & 5: INTEGRITY GATING & RTS BACKWARD SMOOTHER │
                                   │  • χ² RAIM Innovation Gating (NIS metric)              │
-                                  │  • RTS Backward Smoother: 1.235 m Horiz RMS (-2.15%)   │
-                                  │  • OOD Safety Gate monitoring 12 physical bounds       │
+                                  │  • RTS Backward Smoother: 1.218–1.235 m Horiz RMS      │
+                                  │  • OOD Safety Gate monitoring physical calibration bounds│
                                   └────────────────────────────────────────────────────────┘
 ```
 
@@ -68,48 +72,66 @@ A high-precision software-defined GNSS positioning, multi-stream signal fusion, 
 
 ## 📊 Master Benchmark Leaderboard ($n = 842$ Verified Epochs)
 
-Every number is verified directly by [`verification/verify_step3_lodo_cv.py`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/verification/verify_step3_lodo_cv.py) under Leave-One-Round-Out (LODO-CV) cross-validation:
+All numbers below are reproduced directly by [`verification/verify_step3_lodo_cv.py`](verification/verify_step3_lodo_cv.py) under Leave-One-Round-Out (LODO-CV) cross-validation:
 
-| Pipeline Stage / Method | Status | Horizontal Mean (2D) | **Horizontal RMS (2D)** | Vertical Mean (1D) | **Vertical RMS (1D)** | **3D Position RMS** | **Net Error Reduction vs Raw GPS** |
+| Pipeline Stage / Method | Status | Horizontal Mean (2D) | **Horizontal RMS (2D)** | Vertical Mean (1D) | **Vertical RMS (1D)** | **3D Position RMS** | **Net 3D Reduction vs Raw GPS** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1. Raw SPP GPS (L1 Consumer Fix)** | Raw Anchor | 10.794 m | 10.887 m | 4.949 m | 5.293 m | **12.107 m** | *Baseline (0.0%)* |
-| **2. Raw BeiDou-3 PPP-B2b Stream** | Stream | 1.274 m | 1.968 m | 2.135 m | 3.457 m | **3.970 m** | 67.2% |
-| **3. Raw Dual-Frequency L5 Stream** | Stream | 0.943 m | 1.409 m | 1.389 m | 1.839 m | **2.316 m** | 80.9% |
+| **1. Raw SPP GPS (L1 Consumer Fix)** | Raw Anchor | 10.794 m | 10.887 m | 4.949 m | 5.293 m | **12.106 m** | *Baseline (0.0%)* |
+| **2. Raw BeiDou-3 PPP-B2b Stream** | Stream | 1.274 m | 1.968 m | 2.135 m | 3.457 m | **3.978 m** | 67.1% |
+| **3. Raw Dual-Frequency L5 Stream** | Stream | 0.943 m | 1.409 m | 1.389 m | 1.839 m | **2.317 m** | 80.9% |
 | **4. Stage 1: ECEF Physics Fusion** | **Production Standard** | **0.852 m** | **1.265 m** | **1.033 m** | **1.686 m** | **2.107 m** | **82.6%** |
 | **5. Stage 3: Kalman Smoothing (CV)** | **Production Standard** | **0.848 m** | **1.259 m** | **1.031 m** | **1.679 m** | **2.099 m** | **82.7%** |
-| **6. RTS Optimal Backward Smoother** | **Production (Offline)**| **0.833 m** | **1.235 m** | **1.016 m** | **1.639 m** | **2.052 m** | **83.0%** |
-| **7. Stage 2: XGBoost Vertical ML** | *Experimental (Opt-in)*| *(Bypassed in 2D)* | *(Keeps Stage 1)* | 0.698 m | 1.326 m | **1.833 m** | *84.9% (In-Fold)* |
-| **8. Stage 2: LightGBM Vertical ML**| *Experimental (Opt-in)*| *(Bypassed in 2D)* | *(Keeps Stage 1)* | 0.645 m | 1.292 m | **1.808 m** | *85.1% (In-Fold)* |
+| **6. RTS Optimal Backward Smoother** | **Production (Offline)** | **0.823 m** | **1.218 m** | **1.014 m** | **1.617 m** | **2.024 m** | **83.3%** |
+| **7. Stage 2: XGBoost Vertical ML** | *Experimental (Opt-in)* | *(Bypassed in 2D)* | *(Keeps Stage 1)* | 0.698 m | 1.326 m | **1.833 m** | *84.9% (Route-Dep. Fold)* |
+| **8. Stage 2: LightGBM Vertical ML** | *Experimental (Opt-in)* | *(Bypassed in 2D)* | *(Keeps Stage 1)* | 0.645 m | 1.292 m | **1.808 m** | *85.1% (Route-Dep. Fold)* |
 
 > [!NOTE]
-> **Audit Note on Stage 2 ML:** Stage 2 within-sample benchmarks exhibit impressive nominal gains (down to 0.192 m vertical error on clear-sky calibration folds), but rigorous statistical auditing proved that unconstrained tree models overfit session noise and degrade vertical accuracy when deployed out-of-fold on unseen drives ($+15.01\text{ cm}$ degradation, $p = 1.98 \times 10^{-20}$). Stage 1 Physics Baseline + Stage 3 Kalman/RTS are locked as the production standard.
+> **Metric Reconciliation & ML Audit Note:**
+> 1. **RTS Smoother Variants:** `verify_step3_lodo_cv.py` runs `rts_smooth_track` on the $n = 842$ LODO-CV epochs using per-epoch `b2b_std`/`l5_std` measurement variances (`1.218 m` Horiz RMS / `2.024 m` 3D RMS). The standalone [`src/evaluate_rts_smoother.py`](src/evaluate_rts_smoother.py) script evaluates all $n = 848$ baseline rows using fallback variance (`1.235 m` Horiz RMS), and the Tier 1 statistical audit evaluates `1.237 m` Horiz RMS ($\Delta = -0.0272\text{ m}$, $p = 9.3 \times 10^{-6}$). All three confirm consistent, statistically significant turn-lag reduction over Stage 1.
+> 2. **Why Stage 2 ML Is Experimental:** In [`verification/verify_step3_lodo_cv.py`](verification/verify_step3_lodo_cv.py), `Stage 2` models include absolute route coordinates (`spp_lat`, `spp_lon`, `spp_height`), which memorize local Karachi elevation baselines across overlapping drives. When evaluated with route-invariant features in [`src/train_invariant_lightgbm.py`](src/train_invariant_lightgbm.py) during the Tier 2 audit, out-of-fold vertical RMSE degraded to `1.836 m` ($+15.01\text{ cm}$ worse than Stage 1, $p = 1.98 \times 10^{-20}$). Stage 1 Physics + Stage 3 Kalman/RTS remain the locked production standard.
+
+---
+
+## 📈 Visual Evidence & Diagnostics
+
+### RTS Backward Smoothing & Turn Phase-Lag Removal
+| Pooled Performance & CDF (`n=842`) | 90° Turn Phase-Lag & Jitter Elimination |
+| :---: | :---: |
+| ![RTS Smoother Comparison](results/rts_smoother_comparison.png) | ![RTS Turn Zoom Comparison](results/rts_trajectory_zoom_comparison.png) |
+
+### 5-Tier Statistical Validity & Tunnel Blackout Resilience
+| 5-Tier Statistical Significance Forest Plot | 100% GNSS Blackout Dead-Reckoning & RTS Recovery |
+| :---: | :---: |
+| ![Statistical Significance Forest Plot](results/statistical_significance_forest_plot.png) | ![Tunnel Stress Test Analysis](results/tunnel_stress_test_analysis.png) |
 
 ---
 
 ## 🔬 5-Tier Statistical & Metrological Audit Summary
 
-A comprehensive statistical audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/STATISTICAL_VALIDITY_AUDIT_REPORT.md)) was conducted across all pipeline claims:
+A comprehensive statistical audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](STATISTICAL_VALIDITY_AUDIT_REPORT.md)) was conducted across all pipeline claims:
 
 | Audit Tier | Hypothesis / Test | Metric / Finding | Statistical Significance | Production Architectural Verdict |
 | :--- | :--- | :--- | :--- | :--- |
-| **Tier 1: Filter Comparison** | Forward Kalman vs RTS Smoother vs Baseline | Forward Kalman: $\Delta\text{RMSE} = -0.0017\text{ m}$<br>RTS Smoother: $\Delta\text{RMSE} = -0.0272\text{ m}$ ($-2.15\%$) | Forward: $p = 0.082$ (Not sig)<br>RTS: $p = 9.3 \times 10^{-6}$ (Statistically sig) | **VALIDATED (RTS)**<br>RTS confirmed for offline smoothing. Forward Kalman retained for state continuity. |
-| **Tier 2: ML Generalization** | Stage 1 Physics vs Stage 2 LightGBM Out-of-Fold | Vertical $\Delta\text{RMSE} = +0.1501\text{ m}$ ($+8.91\%$ degradation)<br>Round 1 blew up by $+133\%$ ($0.769\text{ m} \to 1.791\text{ m}$) | Paired $t$-test: $t = 9.42$<br>$p = 1.98 \times 10^{-20}$ (Degradation confirmed) | **STAGE 2 DEMOTED**<br>ML removed from default pipeline; made opt-in via `--enable-experimental-ml`. |
-| **Tier 3: Receiver Noise Floor** | Signal-to-Noise Ratio vs L5 Physical Noise Floor | Receiver noise floor: $2\sigma = 2.094\text{ m}$<br>Claimed RTS delta: $0.0272\text{ m}$ | $\text{SNR} = -31.8\text{ dB}$ (Below single-stream L5 noise) | **METROLOGICAL CAUTION**<br>Sub-3cm gains require multi-epoch / multi-stream carrier smoothing. |
-| **Tier 4: Filter Consistency** | Normalized Innovation Squared ($\text{NIS} \sim \chi_3^2$) | Sample Mean NIS $= 136.48$<br>Expected $\chi_3^2$ 95% band: $[2.84, 3.17]$ | Filter covariance is $\sim 45\times$ overconfident | **TUNING REQUIRED**<br>Measurement covariance $\mathbf{R}$ inflated via adaptive RAIM gating. |
+| **Tier 1: Filter Comparison** | Forward Kalman vs RTS Smoother vs Baseline | Forward Kalman: $\Delta\text{RMSE} = -0.0017\text{ m}$<br>RTS Smoother: $\Delta\text{RMSE} = -0.0272\text{ m}$ ($-2.15\%$) | Forward: 95% Bootstrap CI $[-0.0039, +0.0003]\text{ m}$ (crosses 0 $\to$ Noise)<br>RTS: $p = 9.3 \times 10^{-6}$ (Statistically sig) | **VALIDATED (RTS)**<br>RTS confirmed for offline smoothing. Forward Kalman retained for real-time state continuity. |
+| **Tier 2: ML Generalization** | Stage 1 Physics vs Invariant LightGBM Out-of-Fold | Vertical $\Delta\text{RMSE} = +0.1501\text{ m}$ ($+8.91\%$ degradation)<br>Round 1 blew up by $+133\%$ ($0.769\text{ m} \to 1.791\text{ m}$) | Paired Wilcoxon: $p = 1.98 \times 10^{-20}$<br>95% CI: $[+0.0009, +0.3249]\text{ m}$ (Degradation confirmed) | **STAGE 2 DEMOTED**<br>ML removed from default pipeline; made opt-in via `--enable-experimental-ml`. |
+| **Tier 3: Receiver Noise Floor** | Signal-to-Noise Ratio vs L5 Physical Noise Floor | Receiver noise floor: $2\sigma = 2.094\text{ m}$<br>Claimed RTS delta: $0.0272\text{ m}$ | $\text{SNR} = -31.8\text{ dB}$ (Below single-stream L5 noise) | **METROLOGICAL CAUTION**<br>Sub-3 cm gains cannot be verified against consumer L5 alone; require NRTK/PPK truth. |
+| **Tier 4: Filter Consistency** | Normalized Innovation Squared ($\text{NIS} \sim \chi_3^2$) | Sample Mean NIS $= 136.48$<br>Expected $\chi_3^2$ 95% band: $[2.84, 3.17]$ | Filter covariance is $\sim 45\times$ overconfident | **TUNING REQUIRED**<br>Adaptive $\chi^2$ RAIM gating added for innovation outlier control. |
 | **Tier 5: Uncertainty Coverage** | Quantile Uncertainty Estimation Coverage | Nominal 80% Prediction Interval achieves **33.61%** empirical coverage | Severe under-coverage on out-of-sample folds | **OOD GATE REINFORCED**<br>Strict physical domain checks enforce fallback to Stage 1. |
 
 ---
 
 ## 🛡️ Resilience Under Outages & Tunnel Blackouts
 
-| Stress Scenario | Condition / Duration | System Behavior & Accuracy |
+Verified directly in [`results/stress_test_partial_outage_summary.csv`](results/stress_test_partial_outage_summary.csv) and [`results/tunnel_stress_test_summary.csv`](results/tunnel_stress_test_summary.csv):
+
+| Stress Scenario | Condition / Duration | System Behavior & Measured Accuracy |
 | :--- | :--- | :--- |
-| **Loss of Dual L5 Stream** | Surviving: B2b + SPP | **Sub-0.65 m error** maintained via B2b carrier-phase corrections. |
-| **Loss of BeiDou B2b Stream** | Surviving: L5 + SPP | **Sub-0.58 m error** maintained via L5 dual-frequency ionosphere blending. |
-| **5-Second Tunnel Blackout (50 m)** | 100% loss of all GNSS signals | **0.31 m Mean Error** (Kinematic dead-reckoning maintains lane integrity). |
-| **15-Second Tunnel Blackout (150 m)**| 100% loss of all GNSS signals | **0.87 m Exit Error** (Measured real-time drift rate: $\mathbf{0.062\text{ m/s}}$). |
-| **60-Second Tunnel Blackout (600 m)**| 100% loss of all GNSS signals | **3.71 m Exit Error** (Graceful linear drift without explosive divergence). |
-| **RTS Post-Processing Mode** | Complete tunnel reconstruction | **Underground error cut by 70%–83% ($<0.31\text{ m}$ mean error)**. |
+| **Loss of Dual L5 Stream** | Surviving: B2b + SPP (5s–60s outage) | **0.59–0.65 m window mean error** maintained via B2b carrier-phase corrections (`0.85–0.87 m` full-drive RTS RMS). |
+| **Loss of BeiDou B2b Stream** | Surviving: L5 + SPP (5s–60s outage) | **0.20–0.47 m window mean error** maintained via L5 dual-frequency ionosphere blending (`0.84–0.86 m` full-drive RTS RMS). |
+| **5-Second Tunnel Blackout (50 m)** | 100% loss of all GNSS signals | **0.10 m Forward Mean / 0.21 m Exit** (RTS Post-Processed: **0.06 m Mean**, `-36.2%`). |
+| **15-Second Tunnel Blackout (150 m)** | 100% loss of all GNSS signals | **0.42 m Forward Mean / 0.87 m Exit** (`0.058 m/s` drift; RTS: **0.24 m Mean**, `-42.7%`). |
+| **30-Second Tunnel Blackout (300 m)** | 100% loss of all GNSS signals | **0.91 m Forward Mean / 1.86 m Exit** (`0.062 m/s` drift; RTS: **0.27 m Mean**, `-70.0%`). |
+| **60-Second Tunnel Blackout (600 m)** | 100% loss of all GNSS signals | **1.89 m Forward Mean / 3.84 m Exit** (`0.064 m/s` drift; RTS: **0.31 m Mean**, `-83.4%`). |
 
 ---
 
@@ -120,18 +142,23 @@ A comprehensive statistical audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](file
 pip install -r requirements.txt
 ```
 
-### 2. Process Raw Drive Folders (Production Standard: Stage 1 + Stage 3)
+### 2. Zero-Setup Demo on Included Synthetic Trajectory
+Works immediately on a fresh clone without external raw receiver logs:
 ```bash
+python production/run_pipeline.py examples/sample_synthetic_drive.csv
+```
+
+### 3. Process Raw Field Drive Folders *(Requires Local Field Logs)*
+> [!NOTE]
+> Raw NovAtel `.sol` and processed `.csv` logs under `data/` and `10 KM/` are excluded by `.gitignore` due to dataset size/privacy. When present locally:
+```bash
+# Default Production Standard (Stage 1 Physics + Stage 3 Kalman)
 python production/run_pipeline.py "10 KM/Round 1"
-```
 
-### 3. Process with Experimental ML Enabled (Research Mode)
-```bash
+# Opt-In Research Mode (enables experimental Stage 2 ML + OOD gate)
 python production/run_pipeline.py "10 KM/Round 1" --enable-experimental-ml
-```
 
-### 4. Process Aligned CSVs (Grand Master Mode)
-```bash
+# Grand Master Mode on aligned CSVs (IMM + NHC/ZUPT + RAIM + RTS)
 python production/run_pipeline.py "10 KM/Round 1/10km_aligned_fusion_dataset.csv"
 ```
 
@@ -139,21 +166,21 @@ python production/run_pipeline.py "10 KM/Round 1/10km_aligned_fusion_dataset.csv
 
 ## 🧪 Verification & Audit Suite
 
-Run the gold-standard verification suite directly to verify all numbers from scratch:
+Run the unit tests and verification harness directly from the repository root:
 
 ```bash
-# 1. Run unit test suite
+# 1. Run core geodesy & Kalman filter unit tests (always works on fresh clone)
 python tests/test_pipeline.py
 
-# 2. Run full LODO-CV verification for XGBoost
-python verification/verify_step3_lodo_cv.py --model xgboost
+# 2. Run raw radio (Hatch filter & Doppler multipath) unit tests (always works on fresh clone)
+python tests/test_raw_radio.py
 
-# 3. Run full LODO-CV verification for LightGBM
+# 3. Run full LODO-CV verification (requires local data/processed/ benchmark CSVs)
+python verification/verify_step3_lodo_cv.py --model xgboost
 python verification/verify_step3_lodo_cv.py --model lightgbm
 
 # 4. Verify bit-exact model export determinism (SHA-256: 317002e39ae9...)
 python verification/verify_step4_determinism.py
-
 python verification/verify_step2_pretrained_vs_retrained.py
 
 # 5. Run outage and tunnel blackout stress suites
@@ -163,33 +190,40 @@ python src/stress_test_partial_outage.py
 
 ---
 
+## 📚 Documentation Index
+
+| Document | Focus |
+| :--- | :--- |
+| [`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](STATISTICAL_VALIDITY_AUDIT_REPORT.md) | 5-tier statistical & metrological audit (bootstrap CIs, NIS, LODO-CV, quantile coverage) |
+| [`docs/AUDIT_RECONCILIATION_NOTES.md`](docs/AUDIT_RECONCILIATION_NOTES.md) | Architectural record of Stage 2 ML decoupling & documentation reconciliation |
+| [`MASTER_PROJECT_COMPREHENSIVE_REPORT.md`](MASTER_PROJECT_COMPREHENSIVE_REPORT.md) | End-to-end engineering, data cleaning, kinematic filters, and raw radio roadmap |
+| [`COMPLETE_SYSTEM_SUMMARY_REPORT.md`](COMPLETE_SYSTEM_SUMMARY_REPORT.md) | High-level system architecture and file-by-file module breakdown |
+| [`ML_AND_KALMAN_SYSTEM_DOCUMENTATION.md`](ML_AND_KALMAN_SYSTEM_DOCUMENTATION.md) | Detailed mathematical formulation of Stage 1 ECEF, Kalman, and experimental ML |
+| [`production/README.md`](production/README.md) | Standalone production package deployment manual |
+| [`deliverables/README.md`](deliverables/README.md) | Deliverables inventory and visualization catalog |
+
+---
+
 ## 📂 Repository Layout
 
 ```
 GNSS-Accuracy-Project/
-├── 10 KM/                        # 10 KM Long-Range Test Drives (1,651 Total Epochs)
-│   ├── Round 1/                  # 839 aligned epochs
-│   └── Round 2/                  # 812 aligned epochs
-├── data/
-│   └── processed/                # Benchmark Calibration Drives (842 Epochs vs NovAtel NRTK)
-│       ├── Round1 1026-1035/     # Round 1 NRTK Benchmark Drive (228 ML epochs)
-│       ├── Round2 1049-1057/     # Round 2 NRTK Benchmark Drive (366 ML epochs)
-│       └── Round3 1105-1111/     # Round 3 NRTK Benchmark Drive (248 ML epochs)
-├── models/
-│   └── production_v1/            # Serialized model binaries & calibration bounds
-│       ├── stage2_up.joblib      # Production XGBoost vertical model (SHA-256: 317002e...)
-│       └── model_info.json       # 12-feature calibration bounds for OOD safety gating
+├── .github/workflows/ci.yml      # Automated CI running unit tests & synthetic smoke test
+├── examples/
+│   └── sample_synthetic_drive.csv # 60-epoch synthetic GNSS trajectory for zero-setup demo
+├── models/production_v1/         # Serialized experimental Stage 2 binary & calibration bounds
 ├── production/                   # Standalone self-contained production package
 │   ├── run_pipeline.py           # Unified execution entrypoint
 │   ├── requirements.txt          # Production dependencies
 │   ├── README.md                 # Production manual
 │   └── src/                      # Core runtime modules (parsers, estimators, Kalman, RTS)
-├── results/                      # Diagnostic plots, error distributions, and benchmark CSVs
+├── results/                      # Diagnostic plots, error distributions, and audit CSVs
 ├── src/                          # Full research, training, filtering, and stress-test engine
-└── verification/                 # Automated gold-standard verification test harness
+├── tests/                        # Unit tests (geodesy, Kalman, Hatch filter, Doppler NLOS)
+└── verification/                 # Automated LODO-CV & bit-exact determinism harness
 ```
 
 ---
 
 ## 📄 License & Integrity Statement
-All algorithms, experimental results, and code artifacts in this repository adhere to strict Leave-One-Round-Out (LODO-CV) cross-validation and bit-exact reproducibility.
+Released under the [MIT License](LICENSE). All algorithms, experimental results, and code artifacts in this repository adhere to strict Leave-One-Round-Out (LODO-CV) cross-validation and bit-exact reproducibility.

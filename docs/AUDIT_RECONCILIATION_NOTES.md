@@ -10,7 +10,7 @@
 
 Earlier documentation and pipeline scripts claimed that Stage 2 Gradient-Boosted Trees (LightGBM / XGBoost) represented a production-ready vertical accuracy upgrade (*"LightGBM Winner 🏆"*), reducing vertical error down to ~0.56 m.
 
-A comprehensive, mathematically rigorous 5-Tier Statistical and Metrological Audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/STATISTICAL_VALIDITY_AUDIT_REPORT.md)) revealed critical failure modes when unconstrained tree models were evaluated on unseen driving rounds:
+A comprehensive, mathematically rigorous 5-Tier Statistical and Metrological Audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](../STATISTICAL_VALIDITY_AUDIT_REPORT.md)) revealed critical failure modes when unconstrained tree models were evaluated on unseen driving rounds:
 
 1. **Tier 1 (Filter Performance)**: Forward Kalman filter yielded $\Delta\text{RMSE} = -0.0017\text{ m}$ ($p = 0.082$, not statistically significant). In contrast, the Rauch-Tung-Striebel (RTS) bidirectional smoother achieved $\Delta\text{RMSE} = -0.0272\text{ m}$ ($-2.15\%$, $p = 9.3 \times 10^{-6}$, statistically significant).
 2. **Tier 2 (ML Out-of-Fold Generalization)**: Leave-One-Drive-Out CV showed that Stage 2 LightGBM actually **degraded** vertical accuracy out-of-fold by $+15.01\text{ cm}$ ($+8.91\%$, $p = 1.98 \times 10^{-20}$). On Round 1, vertical RMSE blew up by $+133\%$ ($0.769\text{ m} \to 1.791\text{ m}$) because the trees overfit the specific satellite geometry and noise profiles of Rounds 2 and 3.
@@ -53,15 +53,15 @@ To eliminate the risk of deploying an overfitted model that degrades accuracy on
 ## 4. Documentation Reconciliation Summary (Phase B)
 
 Across 9 markdown files in the repository, all contradictory claims have been eliminated and aligned with the audited findings:
-- [`README.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/README.md)
-- [`production/README.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/production/README.md)
-- [`deliverables/README.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/deliverables/README.md)
-- [`PROJECT_EXPLAINER.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/PROJECT_EXPLAINER.md)
-- [`COMPLETE_SYSTEM_SUMMARY_REPORT.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/COMPLETE_SYSTEM_SUMMARY_REPORT.md)
-- [`ML_AND_KALMAN_SYSTEM_DOCUMENTATION.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/ML_AND_KALMAN_SYSTEM_DOCUMENTATION.md)
-- [`MASTER_PROJECT_COMPREHENSIVE_REPORT.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/MASTER_PROJECT_COMPREHENSIVE_REPORT.md)
-- [`reports/TECHNICAL_REPORT_GNSS_SIGNAL_FUSION_LIGHTGBM.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/reports/TECHNICAL_REPORT_GNSS_SIGNAL_FUSION_LIGHTGBM.md)
-- [`fusion_files_and_derived_values.md`](file:///g:/Important%20Projects/GNSS-Accuracy-Project/fusion_files_and_derived_values.md)
+- [`README.md`](../README.md)
+- [`production/README.md`](../production/README.md)
+- [`deliverables/README.md`](../deliverables/README.md)
+- [`PROJECT_EXPLAINER.md`](../PROJECT_EXPLAINER.md)
+- [`COMPLETE_SYSTEM_SUMMARY_REPORT.md`](../COMPLETE_SYSTEM_SUMMARY_REPORT.md)
+- [`ML_AND_KALMAN_SYSTEM_DOCUMENTATION.md`](../ML_AND_KALMAN_SYSTEM_DOCUMENTATION.md)
+- [`MASTER_PROJECT_COMPREHENSIVE_REPORT.md`](../MASTER_PROJECT_COMPREHENSIVE_REPORT.md)
+- [`reports/TECHNICAL_REPORT_GNSS_SIGNAL_FUSION_LIGHTGBM.md`](../reports/TECHNICAL_REPORT_GNSS_SIGNAL_FUSION_LIGHTGBM.md)
+- [`fusion_files_and_derived_values.md`](../fusion_files_and_derived_values.md)
 
 ---
 

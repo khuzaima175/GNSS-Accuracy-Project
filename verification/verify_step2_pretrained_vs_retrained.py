@@ -48,7 +48,7 @@ def main():
     spp_f, b2b_f, l5_f = predict_new_drives.locate_drive_files(str(test_drive))
     spp_c, b2b_c, l5_c, sat_c = predict_new_drives.parse_and_extract_features(str(test_drive), spp_f, b2b_f, l5_f)
     blind_df1 = predict_new_drives.build_blind_features_with_sat(spp_c, b2b_c, l5_c, sat_c)
-    pred_df1 = predict_new_drives.run_pipeline_inference(blind_df1, model, metadata)
+    pred_df1 = predict_new_drives.run_pipeline_inference(blind_df1, model, metadata, enable_experimental_ml=True)
     
     out_cols = [
         "timestamp_utc", 
@@ -74,7 +74,7 @@ def main():
     spp_f, b2b_f, l5_f = predict_new_drives.locate_drive_files(str(test_drive))
     spp_c, b2b_c, l5_c, sat_c = predict_new_drives.parse_and_extract_features(str(test_drive), spp_f, b2b_f, l5_f)
     blind_df2 = predict_new_drives.build_blind_features_with_sat(spp_c, b2b_c, l5_c, sat_c)
-    pred_df2 = predict_new_drives.run_pipeline_inference(blind_df2, model_retrained, metadata_retrained)
+    pred_df2 = predict_new_drives.run_pipeline_inference(blind_df2, model_retrained, metadata_retrained, enable_experimental_ml=True)
     pred_df2[out_cols].to_csv(retrained_out, index=False)
     predict_new_drives.clean_temp_parsed(str(test_drive))
 
