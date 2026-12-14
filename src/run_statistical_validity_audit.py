@@ -171,6 +171,9 @@ def audit_kalman_filter_nis(rounds):
     all_nis = []
     all_innovations = []
     all_covs = []
+    per_round_slices = {}
+
+    from kalman_raim_gated import raim_gated_kalman_track
     
     round_base_files = {
         "Round 1": (
@@ -261,6 +264,22 @@ def audit_kalman_filter_nis(rounds):
             
             all_innovations.append(v)
             all_covs.append(S)
+
+        r_start = len(all_innovations) - n_epochs
+        r_nis_res = validate_filter_nis(all_innovations[r_start:], all_covs[r_start:], dof=3, alpha=0.05)
+        raim_res = raim_gated_kalman_track(np.array(e_arr), np.array(n_arr), np.array(u_arr), r_var, dt_arr, accel_noise_std=ACCEL_NOISE_STD_DEFAULT)
+        gs = raim_res["gate_status"]
+        nom_mean = float(np.mean(raim_res["nis"][gs == 0])) if np.any(gs == 0) else float("nan")
+        r_vals = np.array(r_nis_res["nis_series"])
+        per_round_slices[r_name] = {
+            "n": n_epochs,
+            "mean": float(np.mean(r_vals)),
+            "median": float(np.median(r_vals)),
+            "p95": float(np.percentile(r_vals, 95)),
+            "pct_le_935": float(np.mean(r_vals <= 9.3484) * 100.0),
+            "raim_nom_mean": nom_mean,
+            "raim_hard": int(np.sum(gs == 2)),
+        }
             
     nis_res = validate_filter_nis(all_innovations, all_covs, dof=3, alpha=0.05)
     
@@ -269,6 +288,9 @@ def audit_kalman_filter_nis(rounds):
     print(f"  Theoretical 95% Chi-Square Envelope: [{nis_res['chi2_ci_95'][0]:.4f}, {nis_res['chi2_ci_95'][1]:.4f}]")
     print(f"  Filter Consistency: {'PASS (Well-Calibrated)' if nis_res['is_consistent'] else 'FAIL'}")
     print(f"  Metrological Diagnosis: {nis_res['diagnosis']}")
+    print("  Per-Round NIS Breakdown:")
+    for rn, st in per_round_slices.items():
+        print(f"    • {rn} (n={st['n']}): Mean={st['mean']:.3f}, Median={st['median']:.3f}, p95={st['p95']:.2f}, <=9.35: {st['pct_le_935']:.1f}% | RAIM Nominal Mean={st['raim_nom_mean']:.2f} (hard={st['raim_hard']})")
     
     return nis_res
 

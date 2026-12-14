@@ -35,6 +35,7 @@ for p in [str(SRC_DIR), str(PROD_SRC_DIR)]:
 
 from gnss_utils import geodetic_to_ecef, ecef_to_geodetic, local_enu_to_latlon, horizontal_distance_m
 from kalman_rts_smoother import rts_smooth_track
+from kalman_bias_rts_smoother import dual_stream_bias_rts_track
 from kalman_raim_gated import raim_gated_kalman_track
 from kalman_imm_filter import imm_filter_track
 from kalman_nhc_zupt_filter import nhc_zupt_kalman_track
@@ -269,6 +270,51 @@ def test_raim_clean_track_preserves_nominal_updates():
     u = rng.normal(0.0, 0.2, n)
     res = raim_gated_kalman_track(e, n_pos, u, np.full(n, 0.5), np.ones(n))
     assert np.sum(res["gate_status"] == 2) == 0, "Nominal Gaussian track should have 0 hard rejections"
+
+
+def test_9state_bias_rts_rejects_channel_bias():
+    """Verify 9-state dual-channel RTS tracks +5 m B2b bias and preserves L5-anchored accuracy."""
+    rng = np.random.default_rng(314)
+    n = 120
+    e_true = np.arange(n, dtype=float) * 2.0
+    n_true = np.zeros(n)
+    u_true = np.zeros(n)
+
+    l5_e = e_true + rng.normal(0.0, 0.3, n)
+    l5_n = n_true + rng.normal(0.0, 0.3, n)
+    l5_u = u_true + rng.normal(0.0, 0.3, n)
+
+    b2b_e = e_true + 5.0 + rng.normal(0.0, 0.3, n)  # Constant +5 m East bias
+    b2b_n = n_true + rng.normal(0.0, 0.3, n)
+    b2b_u = u_true + rng.normal(0.0, 0.3, n)
+
+    res = dual_stream_bias_rts_track(
+        l5_e, l5_n, l5_u, b2b_e, b2b_n, b2b_u,
+        var_l5=np.full(n, 0.09), var_b2b=np.full(n, 0.09), dt_arr=np.ones(n),
+    )
+    se, _, _, _, _, _ = res["rts"]
+    be, _, _ = res["bias_rts"]
+
+    east_rmse = float(np.sqrt(np.mean((se[20:] - e_true[20:]) ** 2)))
+    est_bias = float(np.mean(be[20:]))
+    assert east_rmse < 1.0, f"9-state RTS should resist +5 m B2b bias (<1.0 m), got {east_rmse:.3f} m"
+    assert 2.5 < est_bias < 6.0, f"Estimated East bias should absorb B2b offset (2.5-6.0 m), got {est_bias:.3f} m"
+
+
+def test_9state_bias_rts_covariance_tightening():
+    """Verify 9-state RTS posterior covariance trace <= forward filter trace and finite outputs."""
+    rng = np.random.default_rng(77)
+    n = 50
+    e = np.linspace(0.0, 50.0, n)
+    res = dual_stream_bias_rts_track(
+        e + rng.normal(0, 0.4, n), rng.normal(0, 0.4, n), rng.normal(0, 0.4, n),
+        e + rng.normal(0, 0.5, n), rng.normal(0, 0.5, n), rng.normal(0, 0.5, n),
+        var_l5=np.full(n, 0.16), var_b2b=np.full(n, 0.25), dt_arr=np.ones(n),
+    )
+    for k in range(n):
+        assert np.trace(res["cov_rts"][k]) <= np.trace(res["cov_forward"][k]) + 1e-7
+    for arr in res["rts"] + res["bias_rts"]:
+        assert np.all(np.isfinite(arr))
 
 
 def test_production_binary_parity_and_metadata():

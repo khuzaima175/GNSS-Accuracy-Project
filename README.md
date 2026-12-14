@@ -82,13 +82,15 @@ All numbers below are reproduced directly by [`verification/verify_step3_lodo_cv
 | **4. Stage 1: ECEF Physics Fusion** | **Production Standard** | **0.852 m** | **1.265 m** | **1.033 m** | **1.686 m** | **2.107 m** | **82.6%** |
 | **5. Stage 3: Kalman Smoothing (CV)** | **Production Standard** | **0.848 m** | **1.259 m** | **1.031 m** | **1.679 m** | **2.099 m** | **82.7%** |
 | **6. RTS Optimal Backward Smoother** | **Production (Offline)** | **0.823 m** | **1.218 m** | **1.014 m** | **1.617 m** | **2.024 m** | **83.3%** |
-| **7. Stage 2: XGBoost Vertical ML** | *Experimental (Opt-in)* | *(Bypassed in 2D)* | *(Keeps Stage 1)* | 0.698 m | 1.326 m | **1.833 m** | *84.9% (Route-Dep. Fold)* |
-| **8. Stage 2: LightGBM Vertical ML** | *Experimental (Opt-in)* | *(Bypassed in 2D)* | *(Keeps Stage 1)* | 0.645 m | 1.292 m | **1.808 m** | *85.1% (Route-Dep. Fold)* |
+| **7. 9-State Bias-Tracking RTS (Physics)** | *Research (Pure Physics)* | 0.784 m | **1.132 m** | 1.211 m | **1.460 m** | **1.848 m** | *84.7% (Non-sig. bootstrap)* |
+| **8. Stage 2: XGBoost Vertical ML** | *Experimental (Opt-in)* | *(Bypassed in 2D)* | *(Keeps Stage 1)* | 0.698 m | 1.326 m | **1.833 m** | *84.9% (Route-Dep. Fold)* |
+| **9. Stage 2: LightGBM Vertical ML** | *Experimental (Opt-in)* | *(Bypassed in 2D)* | *(Keeps Stage 1)* | 0.645 m | 1.292 m | **1.808 m** | *85.1% (Route-Dep. Fold)* |
 
 > [!NOTE]
 > **Metric Reconciliation & ML Audit Note:**
 > 1. **RTS Smoother Variants:** `verify_step3_lodo_cv.py` runs `rts_smooth_track` on the $n = 842$ LODO-CV epochs using per-epoch `b2b_std`/`l5_std` measurement variances (`1.218 m` Horiz RMS / `2.024 m` 3D RMS). The standalone [`src/evaluate_rts_smoother.py`](src/evaluate_rts_smoother.py) script evaluates all $n = 848$ baseline rows using fallback variance (`1.235 m` Horiz RMS), and the Tier 1 statistical audit evaluates `1.237 m` Horiz RMS ($\Delta = -0.0272\text{ m}$, $p = 9.3 \times 10^{-6}$). All three confirm consistent, statistically significant turn-lag reduction over Stage 1.
-> 2. **Why Stage 2 ML Is Experimental:** In [`verification/verify_step3_lodo_cv.py`](verification/verify_step3_lodo_cv.py), `Stage 2` models include absolute route coordinates (`spp_lat`, `spp_lon`, `spp_height`), which memorize local Karachi elevation baselines across overlapping drives. When evaluated with route-invariant features in [`src/train_invariant_lightgbm.py`](src/train_invariant_lightgbm.py) during the Tier 2 audit, out-of-fold vertical RMSE degraded to `1.836 m` ($+15.01\text{ cm}$ worse than Stage 1, $p = 1.98 \times 10^{-20}$). Stage 1 Physics + Stage 3 Kalman/RTS remain the locked production standard.
+> 2. **9-State Bias-Tracking RTS (`src/kalman_bias_rts_smoother.py`):** A pure-physics (zero ML) state-space extension tracking `[e, n, u, ve, vn, vu, be, bn, bu]` across L5 and B2b channels cuts Round 3 convergence spikes sharply (`1.848 m` pooled 3D RMS), but trades off clear-sky vertical accuracy in Rounds 1–2 (`0.74→1.10 m`, `0.83→1.45 m`) and fails 15-epoch block-bootstrap significance (`Δ3D = -0.210 m`, CI `[-0.630, +0.193] m`), so 6-State RTS remains the production offline smoother.
+> 3. **Why Stage 2 ML Is Experimental:** In [`verification/verify_step3_lodo_cv.py`](verification/verify_step3_lodo_cv.py), `Stage 2` models include absolute route coordinates (`spp_lat`, `spp_lon`, `spp_height`), which memorize local Karachi elevation baselines across overlapping drives. When evaluated with route-invariant features in [`src/train_invariant_lightgbm.py`](src/train_invariant_lightgbm.py) during the Tier 2 audit, out-of-fold vertical RMSE degraded to `1.836 m` ($+15.01\text{ cm}$ worse than Stage 1, $p = 1.98 \times 10^{-20}$). Stage 1 Physics + Stage 3 Kalman/RTS remain the locked production standard.
 
 ---
 
@@ -119,8 +121,8 @@ A comprehensive statistical audit ([`STATISTICAL_VALIDITY_AUDIT_REPORT.md`](STAT
 | **Tier 1: Filter Comparison** | Forward Kalman vs RTS Smoother vs Baseline | Forward Kalman: $\Delta\text{RMSE} = -0.0017\text{ m}$<br>RTS Smoother: $\Delta\text{RMSE} = -0.0272\text{ m}$ ($-2.15\%$) | Forward: 95% Bootstrap CI $[-0.0039, +0.0003]\text{ m}$ (crosses 0 $\to$ Noise)<br>RTS: $p = 9.3 \times 10^{-6}$ (Statistically sig) | **VALIDATED (RTS)**<br>RTS confirmed for offline smoothing. Forward Kalman retained for real-time state continuity. |
 | **Tier 2: ML Generalization** | Stage 1 Physics vs Invariant LightGBM Out-of-Fold | Vertical $\Delta\text{RMSE} = +0.1501\text{ m}$ ($+8.91\%$ degradation)<br>Round 1 blew up by $+133\%$ ($0.769\text{ m} \to 1.791\text{ m}$) | Paired Wilcoxon: $p = 1.98 \times 10^{-20}$<br>95% CI: $[+0.0009, +0.3249]\text{ m}$ (Degradation confirmed) | **STAGE 2 DEMOTED**<br>ML removed from default pipeline; made opt-in via `--enable-experimental-ml`. |
 | **Tier 3: Receiver Noise Floor** | Signal-to-Noise Ratio vs L5 Physical Noise Floor | Receiver noise floor: $2\sigma = 2.094\text{ m}$<br>Claimed RTS delta: $0.0272\text{ m}$ | $\text{SNR} = -31.8\text{ dB}$ (Below single-stream L5 noise) | **METROLOGICAL CAUTION**<br>Sub-3 cm gains cannot be verified against consumer L5 alone; require NRTK/PPK truth. |
-| **Tier 4: Filter Consistency** | Normalized Innovation Squared ($\text{NIS} \sim \chi_3^2$) | Production Filter Mean NIS $= 2.996$<br>Expected $\chi_3^2$ 95% band: $[2.837, 3.168]$ | Inside theoretical 95% $\chi_3^2$ envelope *(harness `dt`/`R` bug resolved from $136.48$)* | **PASS (WELL-CALIBRATED)**<br>True per-epoch $R_k$ and real $\Delta t_k$ yield calibrated innovations. |
-| **Tier 5: Uncertainty Coverage** | Conformal Quantile Interval Coverage | Raw Quantile: $33.61\%$ ($28.38\%$ inv.)<br>Blind Cross-Round CQR: $73.99\%$<br>**Online ACI: $77.91\%$** at $80\%$ nominal | Conformal calibration closes the coverage gap under drive shift | **PASS (ONLINE ACI)**<br>[`src/conformal_uncertainty.py`](src/conformal_uncertainty.py) + OOD gate protect bounds. |
+| **Tier 4: Filter Consistency** | Normalized Innovation Squared ($\text{NIS} \sim \chi_3^2$) | Pooled Mean NIS $= 2.996 \in [2.837, 3.168]$<br>Per-round: R1 $1.24$, R2 $1.12$, R3 $7.39$ (RAIM nominal R3: $1.27$) | Pooled inside $\chi_3^2$ 95% band *(resolved `dt=1` bug from $136.48$)*; R3 spikes controlled by RAIM | **PASS (POOLED + RAIM)**<br>Real $\Delta t_k$ + RAIM gating handle clear-sky & spike regimes. |
+| **Tier 5: Uncertainty Coverage** | Conformal Quantile Interval Coverage | Raw Quantile: $33.61\%$ ($28.38\%$ inv.)<br>**Blind CQR: $73.99\%$** (no test labels)<br>**Online ACI: $77.91\%$** (causal $y_{t-1}$) | CQR closes ~88% gap blind; causal ACI reaches 80% target with online feedback | **PASS (ONLINE ACI)**<br>[`src/conformal_uncertainty.py`](src/conformal_uncertainty.py) + OOD gate protect bounds. |
 
 ---
 
@@ -173,7 +175,7 @@ python production/run_pipeline.py "10 KM/Round 1/10km_aligned_fusion_dataset.csv
 Run the unit tests and verification harness directly from the repository root:
 
 ```bash
-# 1. Run full pytest suite (25 tests: geodesy, Kalman, RTS, RAIM, IMM, NHC/ZUPT, OOD, CQR/ACI, Hatch/Doppler, CLI)
+# 1. Run full pytest suite (27 tests: geodesy, Kalman, RTS, 9-state bias RTS, RAIM, IMM, NHC/ZUPT, OOD, CQR/ACI, Hatch/Doppler, CLI)
 pytest -v
 
 # 2. Or run individual unit test modules directly

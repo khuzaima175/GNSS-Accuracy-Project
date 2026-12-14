@@ -435,18 +435,23 @@ def build_html() -> str:
       <td class="num">0.823 m</td><td class="num">1.218 m</td><td class="num">1.014 m</td><td class="num">1.617 m</td><td class="num">2.024 m</td><td>83.3%</td>
     </tr>
     <tr>
-      <td>7. Stage 2: XGBoost Vertical ML</td>
+      <td>7. 9-State Bias-Tracking RTS</td>
+      <td><span class="badge b-caution">Physics R&amp;D</span></td>
+      <td class="num">0.784 m</td><td class="num">1.132 m</td><td class="num">1.211 m</td><td class="num">1.460 m</td><td class="num">1.848 m</td><td>84.7% (Non-sig.)</td>
+    </tr>
+    <tr>
+      <td>8. Stage 2: XGBoost Vertical ML</td>
       <td><span class="badge b-exp">Experimental</span></td>
       <td>(Stage 1)</td><td>(Stage 1)</td><td class="num">0.698 m</td><td class="num">1.326 m</td><td class="num">1.833 m</td><td>Route-Dep. Fold</td>
     </tr>
     <tr>
-      <td>8. Stage 2: LightGBM Vertical ML</td>
+      <td>9. Stage 2: LightGBM Vertical ML</td>
       <td><span class="badge b-exp">Experimental</span></td>
       <td>(Stage 1)</td><td>(Stage 1)</td><td class="num">0.645 m</td><td class="num">1.292 m</td><td class="num">1.808 m</td><td>Route-Dep. Fold</td>
     </tr>
   </tbody>
 </table>
-<p style="font-size: 8pt; color: #475569;"><strong>Reconciliation Note:</strong> <code>verify_step3_lodo_cv.py</code> evaluates RTS on n=842 LODO epochs using per-epoch <code>b2b_std</code>/<code>l5_std</code> variances (<strong>1.218 m</strong> Horiz RMS); <code>evaluate_rts_smoother.py</code> runs on all n=848 baseline rows using fallback variance (<strong>1.235 m</strong>); Tier 1 audit measures <strong>1.237 m</strong> (-2.72 cm, p = 9.3e-6). Coordinate-based Stage 2 ML folds memorize local route altitudes; route-invariant evaluation degrades out-of-fold vertical RMSE to 1.836 m (+15.01 cm).</p>
+<p style="font-size: 8pt; color: #475569;"><strong>Reconciliation Note:</strong> <code>verify_step3_lodo_cv.py</code> evaluates 6-State RTS on n=842 LODO epochs using per-epoch <code>b2b_std</code>/<code>l5_std</code> variances (<strong>1.218 m</strong> Horiz RMS); <code>evaluate_rts_smoother.py</code> runs on all n=848 baseline rows using fallback variance (<strong>1.235 m</strong>); Tier 1 audit measures <strong>1.237 m</strong> (-2.72 cm, p = 9.3e-6). The pure-physics 9-State Bias RTS (<code>kalman_bias_rts_smoother.py</code>) cuts Round 3 spikes (1.848 m 3D RMS) but trades off R1/R2 vertical and crosses 0 in block bootstrap (CI [-0.630, +0.193] m). Coordinate-based Stage 2 ML folds memorize local route altitudes; route-invariant evaluation degrades out-of-fold vertical RMSE to 1.836 m (+15.01 cm).</p>
 
 <div class="fig-grid">
   <div class="fig-card">
@@ -497,15 +502,15 @@ def build_html() -> str:
     <tr class="highlight">
       <td><strong>Tier 4: Filter NIS</strong></td>
       <td>Normalized Innovation Squared ~ Chi2(DOF=3)</td>
-      <td>Production Filter Mean NIS = <strong>2.9964</strong><br/>Expected 95% Band: [2.8368, 3.1677]</td>
-      <td>Resolved original harness dt=1/R=0.05 bug (136.48 -&gt; 2.996)</td>
-      <td><span class="badge b-pass">PASS</span></td>
+      <td>Pooled Mean NIS = <strong>2.9964</strong><br/>Band: [2.8368, 3.1677]<br/>R1: 1.24 | R2: 1.12 | R3: 7.39</td>
+      <td>Resolved harness dt=1.0 bug (136.48 -&gt; 2.996); RAIM cuts R3 nominal NIS to 1.27</td>
+      <td><span class="badge b-pass">PASS (POOLED)</span></td>
     </tr>
     <tr class="highlight">
       <td><strong>Tier 5: Conformal UQ</strong></td>
       <td>80% prediction interval coverage across LODO folds</td>
       <td>Raw Quantile: 33.61% (28.38% inv.)<br/>Blind CQR: <strong>73.99%</strong> (1.420 m)<br/>Online ACI: <strong>77.91%</strong> (1.613 m)</td>
-      <td>Split-CQR + causal ACI (Gibbs &amp; Candes 2021) close coverage gap</td>
+      <td>Blind CQR uses 0 test labels; Online ACI is causal (uses past error y<sub>t-1</sub> feedback)</td>
       <td><span class="badge b-pass">PASS (ACI)</span></td>
     </tr>
   </tbody>
@@ -554,7 +559,7 @@ def build_html() -> str:
   <div>
     <h3>Engineering Verification &amp; Roadmap</h3>
     <ul>
-      <li><strong>Automated Test Suite:</strong> <code>pytest -v</code> runs 25 unit and integration tests covering geodesy, ECEF fusion, RTS covariance tightening, NIS consistency, RAIM fault rejection, IMM, NHC/ZUPT, OOD gating, CQR/ACI conformal calibration, Hatch filtering, Doppler NLOS, and CLI execution.</li>
+      <li><strong>Automated Test Suite:</strong> <code>pytest -v</code> runs 27 unit and integration tests covering geodesy, ECEF fusion, 6-state &amp; 9-state bias RTS smoothing, NIS consistency, RAIM fault rejection, IMM, NHC/ZUPT, OOD gating, CQR/ACI conformal calibration, Hatch filtering, Doppler NLOS, and CLI execution.</li>
       <li><strong>Bit-Exact Export:</strong> <code>verify_step4_determinism.py</code> confirms identical <code>stage2_up.joblib</code> SHA-256 across runs: <code>317002e39ae91a37d6487b4095caf4651ab2cfc42e77892dde916d4747ecdd71</code>.</li>
       <li><strong>OOD Safety Gate:</strong> Flags 830/839 (98.9%) and 812/812 (100%) elevation-shifted epochs on the 10 KM blind loops with 0.24% in-domain false flags.</li>
       <li><strong>Sub-0.50 m Roadmap:</strong> Breaking the ~0.85 m multipath floor requires logging raw <code>RANGECMPB</code> observables on the ProPak6 to feed the implemented Hatch carrier-smoothing (1.355 m -&gt; 0.153 m synthetic std) and Doppler NLOS rejection modules.</li>

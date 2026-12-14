@@ -17,8 +17,8 @@
 | **Tier 1: Filter Significance** | Factor Graph (FGO) vs Baseline | $\Delta\text{RMSE} = +0.0089\text{ m}$ ($[-0.0005, +0.0184]\text{ m}$) | **Statistical Noise** ($0 \in \text{CI}_{95\%}$) |
 | **Tier 2: ML Generalization** | Invariant LightGBM (Vertical) | $\Delta\text{RMSE} = +0.1501\text{ m}$ ($[+0.0009, +0.3249]\text{ m}$, $p=1.98\times 10^{-20}$) | **Statistically Significant Degradation** ($+8.91\%$) |
 | **Tier 3: Metrological Noise** | Claims validated against L5 | Claim $\Delta = 0.027\text{ m}$ vs L5 Noise Floor ($2\sigma = 2.094\text{ m}$, $\text{SNR} = -31.8\text{ dB}$) | **Unverifiable / Noise Floor Violation** |
-| **Tier 4: Dynamic Filter Tuning** | Kalman / RTS Innovation (NIS) | Empirical Mean $\text{NIS} = 2.9964$ vs $\chi^2_{95\%}$ Band $[2.8368, 3.1677]$ *(fixed from harness bug $136.48$)* | **PASS: Well-Calibrated Covariance** |
-| **Tier 5: Uncertainty Coverage** | Conformal Quantile Intervals | Raw Quantile $= 33.61\%$ ($28.38\%$ inv.) $\to$ Blind CQR $= 73.99\%$ $\to$ **Online ACI $= 77.91\%$** at $80\%$ nominal | **PASS (Online ACI Well-Calibrated)** |
+| **Tier 4: Dynamic Filter Tuning** | Kalman / RTS Innovation (NIS) | Pooled Mean $\text{NIS} = 2.9964 \in [2.8368, 3.1677]$<br>*(R1: $1.236$, R2: $1.117$, R3: $7.388$; RAIM nominal R3: $1.27$)* | **PASS (Pooled; `dt=1` bug fixed)** |
+| **Tier 5: Uncertainty Coverage** | Conformal Quantile Intervals | Raw Quantile $= 33.61\%$ ($28.38\%$ inv.) $\to$ **Blind CQR $= 73.99\%$** (no test labels) $\to$ **Online ACI $= 77.91\%$** (causal feedback) | **PASS (Online ACI)** |
 
 ---
 
@@ -98,10 +98,13 @@ The Normalized Innovation Squared (NIS) evaluates whether the filter's theoretic
 $$\epsilon_{y, k} = v_k^T S_k^{-1} v_k \sim \chi^2(\text{DOF}=3)$$
 
 * Theoretical 95% Acceptance Band for Sample Mean ($n = 842$): **$[2.8368, 3.1677]$**
-* **Production Filter Empirical Mean NIS:** **$2.9964$**
-* **Result:** **PASS (Well-Calibrated Covariance)**
+* **Production Filter Pooled Mean NIS:** **$2.9964$** — **PASS (Well-Calibrated Pooled)**
+* **Per-Round NIS Breakdown (Simpson's Paradox Check):**
+  - **Round 1 ($n=228$, clear sky):** Mean $= 1.236$, Median $= 0.415$, $p_{95} = 5.72$, $99.1\% \le 9.35$ *(slightly conservative $Q$; RAIM nominal Mean $= 0.90$, 1 hard exclusion)*
+  - **Round 2 ($n=366$, clear sky):** Mean $= 1.117$, Median $= 0.120$, $p_{95} = 4.38$, $97.3\% \le 9.35$ *(slightly conservative $Q$; RAIM nominal Mean $= 0.59$, 3 hard exclusions)*
+  - **Round 3 ($n=248$, PPP convergence spikes):** Mean $= 7.388$, Median $= 0.740$, $p_{95} = 34.08$, $85.5\% \le 9.35$ *(heavy-tailed B2b jumps; RAIM gating cuts nominal Mean NIS to **$1.27$** with 16 hard exclusions)*
 
-**Audit Harness Resolution:** The initial audit script hard-coded `dt = 1.0 s` across logging gaps and fell back to `R = 0.05 m²` because `b2b_std_*` / `l5_std_*` lived in `fusion_dataset.csv` rather than `baseline_error.csv`, yielding an artificial `Mean NIS = 136.48`. Merging the true per-epoch stream standard deviations and real timestamp deltas (`dt_arr`) from the production filter (`kalman_rts_smoother.py`) places the empirical Mean NIS at **`2.9964`**, squarely inside `[2.8368, 3.1677]`.
+**Audit Harness Resolution:** The initial audit script hard-coded `dt = 1.0 s` across logging gaps (even though `baseline_error.csv` already contained `b2b_std_*` / `l5_std_*`), producing an artificial `Mean NIS = 136.48`. Evaluating with real timestamp deltas (`dt_arr`) yields pooled `Mean NIS = 2.9964` inside `[2.8368, 3.1677]`, while exposing the clear-sky vs. Round-3 spike regime split above.
 
 ---
 
@@ -112,10 +115,18 @@ Evaluating out-of-distribution $80\%$ prediction intervals across LODO folds (`s
 * **Raw Quantile Regression (Full Features):** **$33.61\%$** (Round 1: $60.1\%$, Round 2: $14.5\%$, Round 3: $37.5\%$; Mean Width: $0.803\text{ m}$) — **FAIL (Under-Covered)**
 * **Conformalized Calibration (Route-Invariant Features, Nested Cross-Round Scores):**
   - Raw Quantile (Invariant Features): **$28.38\%$** (Mean Width: $0.678\text{ m}$)
-  - **Blind Cross-Round CQR:** **$73.99\%$** (Mean Width: $1.420\text{ m}$) — closes ~88% of the coverage gap completely blind (no test labels used)
+  - **Blind Cross-Round CQR:** **$73.99\%$** (Mean Width: $1.420\text{ m}$) — **zero test-time labels required**; closes ~88% of the coverage gap completely blind
   - **Online Adaptive Conformal Inference (ACI, Gibbs & Candès 2021):** **$77.91\%$** (Mean Width: $1.613\text{ m}$) — **PASS (Well-Calibrated)**
 
-**Methodology Note:** Standard quantile loss on non-stationary trajectory features produces overly narrow intervals under cross-drive shift. Split Conformalized Quantile Regression (CQR) calibrated on cross-round residuals raises blind coverage to $73.99\%$, and strictly causal Online ACI ($\gamma = 0.05$, updating $\alpha_t$ from past observed residuals) achieves $77.91\%$ empirical coverage at $80\%$ nominal target.
+**Operational Distinction:** Blind CQR runs with zero ground-truth feedback on unseen drives (`73.99%`), whereas Online ACI (`77.91%`, $\gamma = 0.05$) is strictly causal (uses only past errors $y_{t-1}$) but requires online residual feedback (applicable to NRTK calibration or post-mission replay rather than label-free field drives).
+
+---
+
+## 6. Addendum: Pure-Physics 9-State Dual-Channel Bias-Tracking RTS Smoother
+
+Implemented in `src/kalman_bias_rts_smoother.py` as an experimental pure-physics alternative (zero ML, zero ground-truth labels) that tracks `[e, n, u, v_e, v_n, v_u, b_e, b_n, b_u]^T` directly from raw L5 and PPP-B2b channels so the bias state absorbs Round 3 B2b convergence drift:
+* **Pooled Accuracy ($n = 842$):** **`1.132 m` Horiz RMS / `1.460 m` Vert RMS / `1.848 m` 3D RMS** (vs. 6-State RTS `1.237 m H / 1.644 m V / 2.058 m 3D`, Wilcoxon $p = 6.86 \times 10^{-17}$).
+* **Per-Round Trade-off:** Cuts Round 3 error sharply (`1.842 m -> 1.396 m` H, `2.768 m -> 1.740 m` V), while slightly trading off Round 1/2 vertical accuracy (`0.74 m -> 1.10 m` and `0.83 m -> 1.45 m`) because the bias state can absorb nominal L5-vs-B2b offsets. Under 15-epoch block bootstrap across 3 rounds, the pooled $\Delta\text{3D} = -0.210\text{ m}$ confidence interval `$[-0.630, +0.193]\text{ m}$` crosses zero (`sig=False`), so it is retained as a documented pure-physics research module rather than replacing the 6-State Production RTS Smoother.
 
 ---
 
@@ -128,3 +139,4 @@ Evaluating out-of-distribution $80\%$ prediction intervals across LODO folds (`s
 5. **Full Significance Metrics CSV:** `results/statistical_validity_audit_summary.csv`
 6. **Reference Noise Floor Gating CSV:** `results/metrological_noise_floor_audit.csv`
 7. **Conformal Uncertainty Calibration CSV:** `results/conformal_uncertainty_audit.csv`
+8. **9-State Bias-Tracking RTS Benchmark CSV:** `results/bias_rts_benchmark_summary.csv`
