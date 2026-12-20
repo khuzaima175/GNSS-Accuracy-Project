@@ -45,6 +45,7 @@ To eliminate the risk of deploying an overfitted model that degrades accuracy on
 | **Stage 1 (Weighted Baseline)** | **0.852 m** | **1.265 m** | 1.033 m | 1.686 m | 2.107 m | **Production Standard** |
 | **Stage 3 (Kalman Filter CV)** | **0.848 m** | **1.259 m** | 1.031 m | 1.679 m | 2.099 m | **Production Standard** |
 | **RTS Optimal Smoother** | **0.833 m** | **1.235 m** | 1.016 m | 1.639 m | 2.052 m | **Production Offline ($p=9.3\times 10^{-6}$)** |
+| **v2.0 Per-Stream Huber + `q_v=0.10` + RTS (Lag 3s / Full)** | — | **1.180–1.181 m** | — | **1.413 m** | **1.841 m** | **v2.0 Research Champion (Pure Physics; HELPS H/V/3D)** |
 | **Stage 2 (LightGBM ML)** | *(Keeps Stage 1)*| *(Keeps Stage 1)*| 0.645 m | 1.292 m | 1.808 m | *Experimental (`--enable-experimental-ml`)* |
 | **Stage 2 (XGBoost ML)** | *(Keeps Stage 1)*| *(Keeps Stage 1)*| 0.698 m | 1.326 m | 1.833 m | *Experimental (`--enable-experimental-ml`)* |
 
@@ -84,4 +85,8 @@ python production/run_pipeline.py "10 KM/Round 1"
 
 # 5. Run research experimental pipeline with Stage 2 enabled
 python production/run_pipeline.py "10 KM/Round 1" --enable-experimental-ml
+
+# 6. Run v2.0 pure-physics research benchmarks (Per-Stream Huber + q_v=0.10 + Fixed-Lag/Full RTS)
+python src/experiment_v2_five_ideas.py
+python src/experiment_v2_final_combo.py
 ```

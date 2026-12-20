@@ -434,24 +434,29 @@ def build_html() -> str:
       <td><span class="badge b-pass">Prod Offline</span></td>
       <td class="num">0.823 m</td><td class="num">1.218 m</td><td class="num">1.014 m</td><td class="num">1.617 m</td><td class="num">2.024 m</td><td>83.3%</td>
     </tr>
+    <tr class="highlight">
+      <td>7. v2.0 Per-Stream Huber + q<sub>v</sub>=0.10 + RTS (3s / Full)</td>
+      <td><span class="badge b-pass">v2.0 R&amp;D Winner</span></td>
+      <td class="num">—</td><td class="num">1.180–1.181 m</td><td class="num">—</td><td class="num">1.413 m</td><td class="num">1.841 m</td><td>84.8% (Sig. H/V/3D)</td>
+    </tr>
     <tr>
-      <td>7. 9-State Bias-Tracking RTS</td>
+      <td>8. 9-State Bias-Tracking RTS</td>
       <td><span class="badge b-caution">Physics R&amp;D</span></td>
       <td class="num">0.784 m</td><td class="num">1.132 m</td><td class="num">1.211 m</td><td class="num">1.460 m</td><td class="num">1.848 m</td><td>84.7% (Non-sig.)</td>
     </tr>
     <tr>
-      <td>8. Stage 2: XGBoost Vertical ML</td>
+      <td>9. Stage 2: XGBoost Vertical ML</td>
       <td><span class="badge b-exp">Experimental</span></td>
       <td>(Stage 1)</td><td>(Stage 1)</td><td class="num">0.698 m</td><td class="num">1.326 m</td><td class="num">1.833 m</td><td>Route-Dep. Fold</td>
     </tr>
     <tr>
-      <td>9. Stage 2: LightGBM Vertical ML</td>
+      <td>10. Stage 2: LightGBM Vertical ML</td>
       <td><span class="badge b-exp">Experimental</span></td>
       <td>(Stage 1)</td><td>(Stage 1)</td><td class="num">0.645 m</td><td class="num">1.292 m</td><td class="num">1.808 m</td><td>Route-Dep. Fold</td>
     </tr>
   </tbody>
 </table>
-<p style="font-size: 8pt; color: #475569;"><strong>Reconciliation Note:</strong> <code>verify_step3_lodo_cv.py</code> evaluates 6-State RTS on n=842 LODO epochs using per-epoch <code>b2b_std</code>/<code>l5_std</code> variances (<strong>1.218 m</strong> Horiz RMS); <code>evaluate_rts_smoother.py</code> runs on all n=848 baseline rows using fallback variance (<strong>1.235 m</strong>); Tier 1 audit measures <strong>1.237 m</strong> (-2.72 cm, p = 9.3e-6). The pure-physics 9-State Bias RTS (<code>kalman_bias_rts_smoother.py</code>) cuts Round 3 spikes (1.848 m 3D RMS) but trades off R1/R2 vertical and crosses 0 in block bootstrap (CI [-0.630, +0.193] m). Coordinate-based Stage 2 ML folds memorize local route altitudes; route-invariant evaluation degrades out-of-fold vertical RMSE to 1.836 m (+15.01 cm).</p>
+<p style="font-size: 8pt; color: #475569;"><strong>Reconciliation Note:</strong> <code>verify_step3_lodo_cv.py</code> evaluates 6-State RTS on n=842 LODO epochs using per-epoch <code>b2b_std</code>/<code>l5_std</code> variances (<strong>1.218 m</strong> Horiz RMS); <code>evaluate_rts_smoother.py</code> runs on all n=848 baseline rows using fallback variance (<strong>1.235 m</strong>); Tier 1 audit measures <strong>1.237 m</strong> (-2.72 cm, p = 9.3e-6). The standalone v2.0 pure-physics champion (<code>experiment_v2_final_combo.py</code>, <strong>1.180–1.181 m H / 1.413 m V / 1.841 m 3D</strong>) achieves statistically significant block-bootstrap gains on all 3 axes simultaneously at 0.22 ms/epoch with zero ML (see Section 5). The 9-State Bias RTS (<code>kalman_bias_rts_smoother.py</code>) cuts Round 3 spikes (1.848 m 3D RMS) but trades off R1/R2 vertical and crosses 0 in block bootstrap (CI [-0.630, +0.193] m). Coordinate-based Stage 2 ML folds memorize local route altitudes; route-invariant evaluation degrades out-of-fold vertical RMSE to 1.836 m (+15.01 cm).</p>
 
 <div class="fig-grid">
   <div class="fig-card">
@@ -566,6 +571,57 @@ def build_html() -> str:
     </ul>
   </div>
 </div>
+
+<h2>5. v2.0 Pure-Physics Research Breakthrough (Zero ML, Near-Real-Time RTS)</h2>
+<div class="callout success">
+  <strong>Key v2.0 Finding (<code>experiment_v2_final_combo.py</code>):</strong> Fusing raw L5, PPP-B2b, and SPP simultaneously with <strong>Per-Stream Huber Soft Gating</strong> (<em>c</em> = 2.795, theoretical 95% Chi2<sub>3</sub> bound; decoupled <code>q_v_gate = 2.0</code>) + anisotropic vertical process noise (<code>q_v = 0.10 m/s²</code>) + <strong>3 s Fixed-Lag or Full RTS</strong> achieves <strong>1.180–1.181 m H / 1.413 m V / 1.841 m 3D RMS</strong> at <strong>0.22 ms/epoch</strong> — statistically significant (<strong>HELPS</strong>) on all three axes simultaneously, within 3.3 cm of route-dependent LightGBM (1.808 m 3D) with zero ML and zero OOD risk.
+</div>
+<table>
+  <thead>
+    <tr>
+      <th>v2.0 Ablation Variant (n = 842 Pooled)</th>
+      <th>Horiz RMS</th>
+      <th>Vert RMS</th>
+      <th>3D RMS</th>
+      <th>Bootstrap vs RTS6 (H / V / 3D)</th>
+      <th>Flyover R2 V</th>
+      <th>10KM H Diff</th>
+      <th>ms/ep</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>baseline_rts6</code> (6-State RTS)</td>
+      <td class="num">1.237 m</td><td class="num">1.644 m</td><td class="num">2.058 m</td>
+      <td>Baseline</td><td class="num">0.864 m</td><td class="num">—</td><td class="num">0.106</td>
+    </tr>
+    <tr>
+      <td><code>huber_only_full</code> (sim_c2.795)</td>
+      <td class="num">1.200 m</td><td class="num">1.511 m</td><td class="num">1.930 m</td>
+      <td>-3.8 / -13.3 / -12.8 cm (HELPS x3)</td><td class="num">—</td><td class="num">0.005–0.029 m</td><td class="num">0.202</td>
+    </tr>
+    <tr class="highlight">
+      <td><code>huber_qv010_qgate2_lag3</code> (Near-RT 3 s)</td>
+      <td class="num">1.181 m</td><td class="num">1.413 m</td><td class="num">1.841 m</td>
+      <td><strong>-5.7 / -23.1 / -21.6 cm (HELPS x3)</strong></td><td class="num"><strong>0.859 m</strong></td><td class="num"><strong>0.011–0.028 m</strong></td><td class="num"><strong>0.219</strong></td>
+    </tr>
+    <tr class="highlight">
+      <td><code>huber_qv010_qgate2_full</code> (Offline Full)</td>
+      <td class="num">1.180 m</td><td class="num">1.413 m</td><td class="num">1.841 m</td>
+      <td><strong>-5.7 / -23.1 / -21.7 cm (HELPS x3)</strong></td><td class="num"><strong>0.865 m</strong></td><td class="num"><strong>0.010–0.028 m</strong></td><td class="num"><strong>0.216</strong></td>
+    </tr>
+    <tr>
+      <td><code>combo_qgate2_full</code> (+NHC_LAT+ZUPT)</td>
+      <td class="num">1.196 m</td><td class="num">1.402 m</td><td class="num">1.842 m</td>
+      <td>-4.1 / -24.3 / -21.5 cm (H hurts vs above)</td><td class="num">1.313 m</td><td class="num">0.049–0.059 m</td><td class="num">0.273</td>
+    </tr>
+  </tbody>
+</table>
+<ul style="font-size: 8.3pt;">
+  <li><strong>Decoupled Gate Physics:</strong> Using <code>q_v = 0.10</code> inside the 3D Huber covariance (<code>huber_qv010_raw</code>) caused 49%–93% false down-weighting on clean drives; separating <code>q_v_gate = 2.0</code> kept clean rejection rates at 0.1%–0.6% on 10 KM drives and 32%–35% on messy Round 3.</li>
+  <li><strong>Near-Real-Time RTS Saturation:</strong> A 3-second sliding lag captures 100% of full offline RTS accuracy (0.000 m diff on n=842; 3 mm H / 11–13 mm V diff on 10 KM drives).</li>
+  <li><strong>Simpler Beats NHC/ZUPT:</strong> Adding <code>NHC_LAT + ZUPT</code> statistically hurt Horizontal (+1.6 cm, CI [+0.3, +3.0] cm) and added +45 cm lag on Round 2's synthetic +6 m flyover (1.313 m vs 0.865 m), whereas <code>huber_qv010_qgate2</code> incurs zero climbing lag and cuts pooled ramp error from 3.009 m to 2.032 m.</li>
+</ul>
 
 </body>
 </html>

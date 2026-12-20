@@ -18,6 +18,7 @@ The pipeline processes single-point positioning (**SPP**), PPP-B2B (**B2B**), an
 | **Stage 1: Inverse-Variance Weighted Baseline** | **0.852 m** | **1.265 m** | 1.033 m | 1.686 m | **PRODUCTION STANDARD**. Physics-based ECEF fusion using per-epoch variances. Reduces horizontal error by 88.4%. |
 | **Stage 3: Constant-Velocity Kalman Filter** | **0.848 m** | **1.259 m** | 1.031 m | 1.679 m | **PRODUCTION STANDARD**. Inter-epoch temporal smoothing on Stage 1. Eliminates temporal jitter without divergence. |
 | **RTS Optimal Backward Smoother** | **0.833 m** | **1.235 m** | 1.016 m | 1.639 m | **PRODUCTION OFFLINE**. Bidirectional post-processing removing turning phase lag (+2.14% RMS gain, $p = 9.3 \times 10^{-6}$). |
+| **v2.0 Per-Stream Huber + `q_v=0.10` + RTS (Lag 3s / Full)** | — | **1.180–1.181 m** | — | **1.413 m** | **v2.0 RESEARCH CHAMPION (Pure Physics)**. Simultaneous Huber ($c=2.795$, `q_v_gate=2.0`) + `q_v=0.10` + 3s/Full RTS: **1.841 m 3D RMS** (`HELPS` H/V/3D, `0.22 ms/ep`, zero ML). |
 | **Stage 2: LightGBM Vertical ML** | *(Keeps Stage 1)* | *(Keeps Stage 1)* | 0.645 m | 1.292 m | **EXPERIMENTAL MODULE**. Sub-34 cm height error on clear sky in-fold, but subject to out-of-fold generalization risk. |
 | **Stage 2: XGBoost Vertical ML** | *(Keeps Stage 1)* | *(Keeps Stage 1)* | 0.698 m | 1.326 m | Earlier baseline research model binary. |
 
@@ -153,6 +154,7 @@ The pipeline processes single-point positioning (**SPP**), PPP-B2B (**B2B**), an
 * `src/train_fusion_model.py`: Stage 2 LORO cross-validated XGBoost/LightGBM training.
 * `src/kalman_refine.py`: Stage 3 Constant-Velocity Kalman Filter post-processor.
 * `src/kalman_rts_smoother.py`: Rauch-Tung-Striebel optimal backward smoother.
+* `src/experiment_v2_five_ideas.py` & `src/experiment_v2_final_combo.py`: Standalone v2.0 pure-physics benchmarks validating Simultaneous Per-Stream Huber ($c = 2.795$, `q_v_gate = 2.0`) + `q_v = 0.10` + Near-Real-Time 3 s Fixed-Lag / Full RTS (**1.180–1.181 m H / 1.413 m V / 1.841 m 3D**; results under `results/v2_five_ideas/` and `results/v2_final_combo/`).
 * `src/predict_new_drives.py`: Automated drive inference with optional `--enable-experimental-ml`.
 
 ### 6.2 Execution Guide

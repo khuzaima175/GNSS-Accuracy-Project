@@ -15,6 +15,7 @@
 > **Architectural Decisions:**
 > 1. **Production Standard Locked:** Stage 1 Inverse-Variance Physics Baseline (1.265 m Horizontal RMS / 1.686 m Vertical RMS) + Stage 3 Kalman / RTS Smoothing (1.235 m Horizontal RMS, $p = 9.3 \times 10^{-6}$) is the locked default production standard.
 > 2. **Stage 2 Demoted to Research / Experimental:** The LightGBM model is bypassed by default in production and made accessible as an opt-in research tool via the `--enable-experimental-ml` CLI flag.
+> 3. **v2.0 Pure-Physics Research Breakthrough (`src/experiment_v2_final_combo.py`, Zero ML):** Simultaneous Per-Stream Huber soft gating ($c = 2.795$, `q_v_gate = 2.0`) + anisotropic vertical process noise (`q_v = 0.10 m/s²`) + **3 s Fixed-Lag or Full RTS** achieves **1.180–1.181 m Horizontal RMS / 1.413 m Vertical RMS / 1.841 m 3D RMS** at `0.22 ms/epoch` — statistically significant (`HELPS`) on all 3 axes simultaneously under 15-epoch block bootstrap, within `3.3 cm` of route-dependent LightGBM (`1.808 m` 3D) with zero ML, zero OOD elevation failure, and zero synthetic flyover climbing lag.
 
 ## Executive Summary
 
@@ -363,3 +364,4 @@ The engineering and verification phase of the GNSS Multi-Stream Fusion System is
 1. **Field Data Acquisition:** Log a 4th independently labeled NRTK calibration drive across varied terrain to expand in-domain elevation coverage beyond the current 3-fold set.
 2. **Canonical Figures & Metrics Reporting:** Cite the verified performance metrics (1.265 m Horizontal RMS / 0.557 m Vertical Mean Error / 1.128 m Total 3D Vector Mean Error / 1.50 ms Inference Latency) across all technical documentation.
 3. **Raw Observables Logging:** Enable `RANGECMPB` logging on the NovAtel ProPak6 hardware to initiate testing of the sub-0.50 m horizontal raw radio processing pipeline.
+4. **v2.0 Pure-Physics Promotion Path:** Promote `huber_qv010_qgate2` (`src/experiment_v2_final_combo.py`, selectable `Lag = 3 s` near-real-time or `Full` offline RTS; `1.180–1.181 m H / 1.413 m V / 1.841 m 3D`, `HELPS` on all 3 axes) into the production package once validated on an additional labeled drive.

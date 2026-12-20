@@ -304,3 +304,15 @@ During the advanced algorithmic exploration phase, five zero-hardware mathematic
 * **Pipeline Runner**: [src/run_grand_master_pipeline.py](src/run_grand_master_pipeline.py) and [production/run_pipeline.py](production/run_pipeline.py)
 * Unifies Stage 1 ECEF Physics + Stage 2 Vertical ML + IMM-NHC Kinematics + RAIM Anomaly Gating + RTS Backward Smoothing into a single automated CLI command.
 
+### 10.6 v2.0 Pure-Physics Research Breakthrough (`huber_qv010_qgate2`, Zero ML)
+
+* **Benchmark Scripts**: [src/experiment_v2_five_ideas.py](src/experiment_v2_five_ideas.py) (`results/v2_five_ideas/`) & [src/experiment_v2_final_combo.py](src/experiment_v2_final_combo.py) (`results/v2_final_combo/`).
+* **Architecture**: 6-State CV Kalman/RTS fusing raw L5, PPP-B2b, and SPP simultaneously with **Simultaneous Per-Stream Huber Soft Gating** ($c = 2.795$, theoretical 95% $\chi^2_3$ bound; decoupled `q_v_gate = 2.0` outlier-gate prior) + **Anisotropic Vertical Process Noise** (`q_h = 2.0 m/s²`, `q_v = 0.10 m/s²`) + **Near-Real-Time 3 s Fixed-Lag RTS** or **Full Offline RTS** (without NHC/ZUPT, which statistically degraded Horizontal by `+1.6 cm` and added `+45 cm` Round 2 flyover lag).
+* **Verified Pooled Accuracy ($n = 842$, 15-epoch block bootstrap vs. 6-State RTS `1.237 m H / 1.644 m V / 2.058 m 3D`)**:
+  * **Offline Full RTS (`huber_qv010_qgate2_full`)**: **`1.180 m` H** (`-5.7 cm`, **HELPS**) / **`1.413 m` V** (`-23.1 cm`, **HELPS**) / **`1.841 m` 3D** (`-21.7 cm`, **HELPS**) at `0.216 ms/epoch` (**84.8% net 3D reduction vs. raw GPS**, within `3.3 cm` of route-dependent LightGBM's `1.808 m` with zero ML).
+  * **Near-Real-Time 3 s Fixed-Lag RTS (`huber_qv010_qgate2_lag3`)**: **`1.181 m` H / `1.413 m` V / `1.841 m` 3D** at `0.219 ms/epoch` — captures **100% of full offline RTS accuracy** with a 3-second sliding window (`3 mm` H / `11–13 mm` V diff vs. full RTS on 10 KM drives).
+* **Safety & Stability Checks**:
+  * **Synthetic `+6 m / 20 s` Flyover Ramp**: Zero climbing lag on Round 2 (`0.865 m` full / `0.859 m` lag-3 vs. `0.864 m` baseline); cuts pooled ramp V error from `3.009 m -> 2.032 m`.
+  * **10 KM Blind Stability (`n = 1,651`)**: `0.010–0.028 m` H diff RMS vs. 6-State RTS, `0.1%–0.6%` Huber down-weight rate, 100% finite outputs.
+
+

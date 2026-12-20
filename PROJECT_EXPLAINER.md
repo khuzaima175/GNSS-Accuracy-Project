@@ -463,6 +463,7 @@ We built and verified several zero-hardware software modules:
 2. **$\chi^2$ RAIM Innovation Gating (`kalman_raim_gated.py`)**: Uses Mahalanobis NIS distance to detect and filter out multipath spikes automatically.
 3. **Tunnel & Outage Stress Testers (`stress_test_tunnel_blackout.py`)**: Quantified dead-reckoning drift ($0.062\text{ m/s}$), holding lane precision on 50m tunnels ($0.31\text{ m}$ mean error).
 4. **Interacting Multiple Model (IMM) & NHC (`kalman_imm_filter.py`, `kalman_nhc_zupt_filter.py`)**: Adaptive motion model switching and lateral non-slip constraints.
+5. **v2.0 Pure-Physics Research Champion (`experiment_v2_five_ideas.py`, `experiment_v2_final_combo.py`)**: Combines **Simultaneous Per-Stream Huber** ($c = 2.795$, decoupled `q_v_gate = 2.0`) + **anisotropic vertical process noise** (`q_v = 0.10 m/s²`) + **3 s Fixed-Lag or Full RTS** to reach **`1.180–1.181 m` H / `1.413 m` V / `1.841 m` 3D** at `0.22 ms/epoch` — statistically significant (`HELPS`) on all three axes simultaneously with zero ML, zero synthetic flyover climbing lag, and `10–28 mm` H stability on the 10 KM drives.
 
 ---
 
@@ -473,5 +474,5 @@ We built and verified several zero-hardware software modules:
 3. **Stage 2 ML is an experimental research tool** — while cutting vertical error in-fold, statistical auditing proved generalization risk on unseen drives, making opt-in gating (`--enable-experimental-ml`) mandatory.
 4. **Kalman adds temporal smoothness** — tracks Newtonian velocity without filter divergence.
 5. **Honest validation** — verified with bit-exact SHA-256 hashes and automated LODO-CV scripts.
-6. **Final production result**: Reduces 3D position error from **12.11 m raw GPS down to 2.10 m RMS** (Physics/Kalman production standard) or **1.81 m RMS** (in-fold experimental ML).
+6. **Final result**: Reduces 3D position error from **12.11 m raw GPS down to 2.10 m RMS** (Stage 1+3 production standard), **1.841 m RMS** (v2.0 pure-physics Per-Stream Huber + `q_v = 0.10` + 3 s/Full RTS, zero ML, statistically significant on H/V/3D), or **1.808 m RMS** (in-fold experimental ML).
 

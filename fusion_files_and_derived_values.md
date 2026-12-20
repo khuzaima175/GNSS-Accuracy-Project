@@ -18,6 +18,8 @@
 | **[build_hybrid_solution.py](src/build_hybrid_solution.py)** | Combines Stage 1's horizontal weighted average with Stage 2's ML vertical prediction for research evaluation. | `fusion_dataset.csv` + `baseline_error.csv` | `roundN_hybrid_error.csv` |
 | **[diagnose_fusion_gaps.py](src/diagnose_fusion_gaps.py)** | Evaluates timestamp matching quality, missing data percentages, and dropout gaps across sources prior to model building. | Parsed CSVs | Alignment summary report |
 | **[predict_new_drives.py](src/predict_new_drives.py)** | Production automated inference engine with Out-of-Distribution (OOD) Safety Gate and `--enable-experimental-ml` flag for new drives. | Target drive folder | `final_corrected_trajectory.csv` |
+| **[experiment_v2_five_ideas.py](src/experiment_v2_five_ideas.py)** | Standalone v2.0 pure-physics benchmark evaluating 5 zero-ML ideas (Per-Stream Huber, 2-Gear V-IMM, 2-Mode IMM Bias, Unified Stack, Fixed-Lag RTS) on `n = 842` NRTK epochs + 10 KM drives. | Calibration rounds + 10 KM CSVs | `results/v2_five_ideas/*.csv` |
+| **[experiment_v2_final_combo.py](src/experiment_v2_final_combo.py)** | Final v2.0 pure-physics ablation validating **Simultaneous Per-Stream Huber** ($c = 2.795$, `q_v_gate = 2.0`) + **`q_v = 0.10`** + **3 s Fixed-Lag / Full RTS** (**1.180–1.181 m H / 1.413 m V / 1.841 m 3D**, **HELPS** on H/V/3D, zero flyover lag, `10–28 mm` 10 KM H stability). | Calibration rounds + 10 KM CSVs | `results/v2_final_combo/*.csv` |
 
 ---
 

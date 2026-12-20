@@ -44,6 +44,7 @@ The pipeline automatically writes a clean trajectory CSV:
 * **Stage 1 Physics Baseline (Production Standard):** **1.265 m Horizontal RMS (0.852 m Mean) / 1.686 m Vertical RMS (1.033 m Mean)** (88.4% horizontal error reduction vs. raw GPS).
 * **Stage 3 Kalman Smoothing (Production Standard):** **1.259 m Horizontal RMS (0.848 m Mean)** (Jitter-free Newtonian kinematics).
 * **RTS Backward Smoothing (Production Offline):** **1.218 m Horizontal RMS (0.823 m Mean)** under LODO verification (`1.235 m` in `src/evaluate_rts_smoother.py`; $p = 9.3 \times 10^{-6}$ statistically significant turn-lag removal).
+* **v2.0 Pure-Physics Research Candidate (`src/experiment_v2_final_combo.py`, Not Yet Promoted to Production Default):** Simultaneous Per-Stream Huber soft gating ($c = 2.795$, `q_v_gate = 2.0`) + `q_v = 0.10 m/s²` + **3 s Fixed-Lag or Full RTS** achieves **1.180–1.181 m Horizontal RMS / 1.413 m Vertical RMS / 1.841 m 3D RMS** at `0.22 ms/epoch` (**HELPS** on H, V, and 3D simultaneously under 15-epoch block bootstrap, zero flyover climbing lag, `10–28 mm` H diff on 10 KM blind drives).
 * **Stage 2 Vertical ML (Experimental Research Module):** **1.292 m Vertical RMS (0.645 m Mean)** via LightGBM / **1.326 m Vertical RMS (0.698 m Mean)** via XGBoost under route-dependent LODO folds. *Note: Audited out-of-fold evaluations with route-invariant features confirmed overfitting to session noise (+15.01 cm degradation on unseen environments, $p = 1.98 \times 10^{-20}$); bypassed by default in production.*
 
 ---

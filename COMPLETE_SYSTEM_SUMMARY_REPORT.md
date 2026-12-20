@@ -109,6 +109,7 @@ The model outputs **metric residual corrections**:
 | **Stage 1 (Weighted Baseline)** | **Production Standard** | **0.852 m** | **1.265 m** | 1.033 m | 1.686 m | 2.107 m | **88.4% horizontal error reduction**. |
 | **Stage 3 (Kalman Filter CV)** | **Production Standard** | **0.848 m** | **1.259 m** | 1.031 m | 1.679 m | 2.099 m | 0 divergence events, smooth path. |
 | **RTS Optimal Smoother** | **Production (Offline)**| **0.833 m** | **1.235 m** | 1.016 m | 1.639 m | 2.052 m | Eliminates cornering turn-lag ($p<10^{-5}$). |
+| **v2.0 Per-Stream Huber + `q_v=0.10` + RTS (Lag 3s / Full)** | **v2.0 Research Champion** | — | **1.180–1.181 m** | — | **1.413 m** | **1.841 m** | Pure-physics; **HELPS** H/V/3D (`0.22 ms/ep`, zero ML). |
 | **Stage 2 (LightGBM ML)** | *Experimental (Opt-in)* | *(Keeps Stage 1)*| *(Keeps Stage 1)*| 0.645 m | 1.292 m | 1.808 m | Sub-34 cm in-fold height error. |
 | **Stage 2 (XGBoost ML)** | *Experimental (Opt-in)* | *(Keeps Stage 1)*| *(Keeps Stage 1)*| 0.698 m | 1.326 m | 1.833 m | Earlier baseline research model. |
 
@@ -124,4 +125,6 @@ During recent development, the key recommendations were fully implemented, teste
 4. **IMM Multi-Model Filter (`kalman_imm_filter.py`)**: Dynamically transitions process noise covariance across Cruising ($\sigma_a=0.4$), Maneuvering ($\sigma_a=1.8$), and Cornering ($\sigma_a=4.5$).
 5. **Vehicle Non-Holonomic Constraints (`kalman_nhc_zupt_filter.py`)**: Clamps lateral vehicle slip ($v_{\text{lateral}} = 0 \pm 0.15\text{ m/s}$) and locks coordinates during stationary red-light stops.
 6. **Unified Grand Master Pipeline (`run_grand_master_pipeline.py`)**: Executes the full fusion, gating, and smoothing stack in a single automated command.
+7. **v2.0 Pure-Physics Research Suite (`experiment_v2_five_ideas.py`, `experiment_v2_final_combo.py`)**: Validated **Simultaneous Per-Stream Huber** ($c = 2.795$, `q_v_gate = 2.0`) + **`q_v = 0.10`** + **3 s Fixed-Lag / Full RTS** at **`1.180–1.181 m` H / `1.413 m` V / `1.841 m` 3D** (**HELPS** on all 3 axes via 15-epoch block bootstrap, zero synthetic flyover climbing lag, `10–28 mm` H diff on 10 KM drives, `0.22 ms/epoch`).
+
 
